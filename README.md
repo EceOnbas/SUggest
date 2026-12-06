@@ -12,7 +12,7 @@ This project was developed by Group 3:
 
 ## 🚀 Getting started
 
-**Flutter version:** 3.47.5 (stable channel), Dart 3.13.4. Check yours with `flutter --version`.
+**Flutter version:** 3.47.x (stable channel), Dart 3.13.4. Check yours with `flutter --version`.
 
 1. Install Flutter: <https://docs.flutter.dev/get-started/install>
 2. Clone the repository and open its folder:
@@ -28,7 +28,8 @@ This project was developed by Group 3:
    flutter pub get
    ```
 
-4. Start an Android emulator or an iOS simulator, then run the app:
+4. Start an Android emulator or an iOS simulator, then run the app (it
+   needs internet, because the data is in Firebase):
 
    ```bash
    flutter run
@@ -40,9 +41,34 @@ To run the tests:
 flutter test
 ```
 
+### Firebase
+
+The app uses the Firebase project **`suggest-df765`** on the free Spark plan:
+Firebase Authentication (email and password) and Cloud Firestore.
+
+- The config files are already in the repository, so `flutter pub get` and
+  `flutter run` are enough. They are not secret: they only name the project.
+  - `lib/firebase_options.dart` (Android and iOS)
+  - `android/app/google-services.json`
+  - `firebase.json`
+- To regenerate them (only when the Firebase apps change):
+
+  ```bash
+  npm install -g firebase-tools
+  dart pub global activate flutterfire_cli
+  firebase login
+  flutterfire configure --project=suggest-df765 --platforms=android,ios
+  ```
+
+- `firestore.rules` holds the database security rules. They are published
+  from the Firebase console (Firestore Database → Rules).
+- Packages: `firebase_core`, `firebase_auth`, `cloud_firestore`, `provider`
+  and `shared_preferences`.
+
 ### Signing in
 
-Step 2 has no backend yet, so sign-in is UI-only and nothing is saved when the app closes.
+Firebase sign-in is being added in Step 3. Until it is ready, the app signs in
+with the demo service in `lib/services/fake_auth_service.dart`:
 
 - **Create account** works with any name before `@sabanciuniv.edu`. On "Check your inbox", the first "I've verified" says "Not verified yet" and the second one passes, so both states can be seen.
 - Ready-made demo accounts are listed in `lib/services/fake_auth_service.dart` (`demoAccounts`):
@@ -61,7 +87,7 @@ lib/
     routes/               every route name in one place
   models/                 Course, Review, UserProfile
   data/                   placeholder data and the course repository
-  services/               sign-in service (fake in Step 2, Firebase in Step 3)
+  services/               sign-in, the shared course catalog and the review repository
   features/
     auth/                 Welcome, Log in, Create account, Check your inbox, Forgot password
     profile_setup/        the four profile setup steps
@@ -72,7 +98,13 @@ assets/
   images/                 Onigiri mascot (local images)
 docs/images/              the Welcome photo, loaded over the network
 test/                     widget and unit tests
+firestore.rules           Firestore security rules
 ```
+
+Shared state uses **Provider**. `lib/app.dart` provides the `AuthService`
+(through `AuthScope`), `CourseCatalog`, `ReviewRepository`, `MyProfileStore` and
+`ProgramPostStore` to every screen. Widgets never call Firebase directly: they
+go through these classes.
 
 ## 🖼 Images and font
 

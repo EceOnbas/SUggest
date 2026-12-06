@@ -1,0 +1,49 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isMe(uid) { return signedIn() && request.auth.uid == uid; }
+    function isAdmin() {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function createsOwn() {
+      return signedIn() && request.resource.data.uid == request.auth.uid;
+    }
+    function ownsIt() {
+      return signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // Beren
+    match /users/{uid} { allow read, write: if isMe(uid); }
+    match /handles/{handle} {
+      allow read: if signedIn();
+      allow create: if createsOwn();
+      allow delete: if ownsIt();
+    }
+
+    // Ece
+    match /profileDetails/{uid} { allow read, write: if isMe(uid); }
+    match /reviews/{id} {
+      allow read: if signedIn();
+      allow create: if createsOwn();
+      allow update: if ownsIt() && createsOwn();
+      allow delete: if ownsIt() || isAdmin();
+    }
+
+    // Sena (the catalog is public; demo data is uploaded from the app)
+    match /courses/{id} { allow read: if true; allow write: if signedIn(); }
+    match /exchangeDestinations/{id} { allow read, write: if signedIn(); }
+    match /exchangePosts/{id} { allow read, write: if signedIn(); }
+
+    // Nil
+    match /programs/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /programPosts/{id} {
+      allow read: if signedIn();
+      allow create: if createsOwn();
+      allow update: if ownsIt() && createsOwn();
+      allow delete: if ownsIt() || isAdmin();
+    }
+    match /admins/{uid} { allow read: if isMe(uid); }
+  }
+}
