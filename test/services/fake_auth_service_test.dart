@@ -75,6 +75,14 @@ void main() {
     await auth.sendPasswordReset(localPart: 'nobody.here');
   });
 
+  test('uid is fixed per account and null when signed out', () async {
+    expect(auth.uid, isNull);
+    await auth.logIn(localPart: demoName, password: demoPassword);
+    expect(auth.uid, 'fake-$demoName');
+    await auth.logOut();
+    expect(auth.uid, isNull);
+  });
+
   test('log out returns to signed out', () async {
     await auth.logIn(localPart: demoName, password: demoPassword);
     await auth.logOut();
