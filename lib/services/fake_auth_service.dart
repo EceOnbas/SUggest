@@ -110,6 +110,11 @@ class FakeAuthService extends AuthService {
 
   String? _user;
 
+  /// A fixed id per account, so data saved to Firestore before real
+  /// sign-in exists still belongs to someone.
+  @override
+  String? get uid => _user == null ? null : 'fake-$_user';
+
   @override
   String? get email => _user == null ? null : SuEmail.full(_user!);
 
