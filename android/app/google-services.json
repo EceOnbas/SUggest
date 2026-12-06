@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "313684117438",
+    "project_id": "suggest-df765",
+    "storage_bucket": "suggest-df765.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:313684117438:android:3149fc2cbd40751c0a5bef",
+        "android_client_info": {
+          "package_name": "com.example.suggest"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAyRV2vk3ZxuZs9dYmykwubKRDsGH2W8zE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
