@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/widgets.dart';
+import 'package:provider/provider.dart';
 
 import '../models/user_profile.dart';
 
@@ -95,6 +96,11 @@ abstract final class HandleRules {
 abstract class AuthService extends ChangeNotifier {
   AuthStatus get status;
 
+  /// The signed-in user's id, or null. Every Firestore document a user
+  /// creates stores it in its `uid` field. [FakeAuthService] returns
+  /// `fake-<name>`, for example `fake-deniz.yilmaz`.
+  String? get uid;
+
   /// The full address of the signed-in user, or null.
   String? get email;
 
@@ -137,16 +143,32 @@ abstract class AuthService extends ChangeNotifier {
 
 /// Gives every screen below it access to the [AuthService] and rebuilds
 /// listeners when the status changes.
-class AuthScope extends InheritedNotifier<AuthService> {
-  const AuthScope({
-    super.key,
-    required AuthService service,
-    required super.child,
-  }) : super(notifier: service);
+///
+/// It also puts the service in a `ChangeNotifierProvider<AuthService>`,
+/// so `context.watch<AuthService>()` works too. Screens can keep using
+/// [AuthScope.of], which also works inside callbacks.
+class AuthScope extends StatelessWidget {
+  const AuthScope({super.key, required this.service, required this.child});
+
+  final AuthService service;
+  final Widget child;
 
   static AuthService of(BuildContext context) {
-    final scope = context.dependOnInheritedWidgetOfExactType<AuthScope>();
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<_AuthNotifierScope>();
     assert(scope != null, 'No AuthScope above this widget.');
     return scope!.notifier!;
   }
+
+  @override
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider<AuthService>.value(
+      value: service,
+      child: _AuthNotifierScope(notifier: service, child: child),
+    );
+  }
+}
+
+class _AuthNotifierScope extends InheritedNotifier<AuthService> {
+  const _AuthNotifierScope({required super.notifier, required super.child});
 }
