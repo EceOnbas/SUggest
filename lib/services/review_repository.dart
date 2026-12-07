@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../features/profile/models/my_review.dart';
 import '../models/review.dart';
 
@@ -11,9 +13,9 @@ import '../models/review.dart';
 /// first and a new list after every change, so a saved or deleted
 /// review shows up on every screen without a manual refresh.
 abstract interface class ReviewRepository {
-  /// The repository the app uses. It is chosen here, so moving to
-  /// Firestore changes only this file.
-  factory ReviewRepository() = FakeReviewRepository;
+  /// The repository the app uses: Firestore. Tests pass a
+  /// [FakeReviewRepository] instead.
+  factory ReviewRepository() = FirestoreReviewRepository;
 
   /// Reviews of one course, newest first. Used by the course page.
   Stream<List<Review>> watchCourseReviews(String courseCode);
@@ -29,17 +31,142 @@ abstract interface class ReviewRepository {
 
   /// Creates the review when its `id` is empty, otherwise updates the
   /// review with that id.
-  Future<void> saveReview(
+  ///
+  /// Returns true once the server has it. Returns false when there is no
+  /// connection: the review is then kept on this phone, already shows in
+  /// the lists, and is sent when the phone is back online. Saving again
+  /// meanwhile would post it twice.
+  Future<bool> saveReview(
     MyReview review, {
     required String uid,
     String? authorHandle,
   });
 
-  Future<void> deleteReview(String reviewId);
+  /// Returns false when there is no connection, like [saveReview]: the
+  /// review is gone from the lists and is deleted online later.
+  Future<bool> deleteReview(String reviewId);
 }
 
-/// Keeps reviews in memory while the app runs. Tests use it, and the
-/// app uses it until the Firestore version is ready.
+/// Why a review could not be loaded, saved or deleted, in words the
+/// screen can show as it is.
+class ReviewException implements Exception {
+  const ReviewException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Reviews in the Firestore collection `reviews`, one document per
+/// review. The document holds [MyReview.toMap] plus the author's `uid`
+/// and `authorHandle`.
+///
+/// Queries filter with `where` only and sort in Dart: `where` together
+/// with `orderBy` would need a composite index.
+class FirestoreReviewRepository implements ReviewRepository {
+  FirestoreReviewRepository({this.firestore});
+
+  /// For tests; null uses the app's default Firestore.
+  final FirebaseFirestore? firestore;
+
+  /// How long a save or delete waits for the server. Firestore keeps the
+  /// change on the phone after that and sends it once online.
+  static const offlineWait = Duration(seconds: 10);
+
+  /// Looked up only when a query runs, so making the repository never
+  /// touches Firebase.
+  CollectionReference<Map<String, dynamic>> get _reviews =>
+      (firestore ?? FirebaseFirestore.instance).collection('reviews');
+
+  @override
+  Stream<List<Review>> watchCourseReviews(String courseCode) => _watch(
+    () => _reviews.where('courseCode', isEqualTo: courseCode),
+    _toReview,
+  );
+
+  @override
+  Stream<List<Review>> watchLatestReviews({int limit = 10}) => _watch(
+    () => _reviews.orderBy('posted', descending: true).limit(limit),
+    _toReview,
+  );
+
+  @override
+  Stream<List<Review>> watchAllReviews() => _watch(() => _reviews, _toReview);
+
+  @override
+  Stream<List<MyReview>> watchMyReviews(String uid) =>
+      _watch(() => _reviews.where('uid', isEqualTo: uid), _toMyReview);
+
+  @override
+  Future<bool> saveReview(
+    MyReview review, {
+    required String uid,
+    String? authorHandle,
+  }) {
+    final data = {...review.toMap(), 'uid': uid, 'authorHandle': authorHandle};
+    return _send(
+      () => review.id.isEmpty
+          ? _reviews.add(data)
+          : _reviews.doc(review.id).set(data),
+      'save your review',
+    );
+  }
+
+  @override
+  Future<bool> deleteReview(String reviewId) =>
+      _send(() => _reviews.doc(reviewId).delete(), 'delete the review');
+
+  /// Runs [write] and waits up to [offlineWait] for the server. True when
+  /// the server has it, false when it is waiting for a connection.
+  Future<bool> _send(Future<Object?> Function() write, String action) async {
+    try {
+      await write().timeout(offlineWait);
+      return true;
+    } on TimeoutException {
+      return false;
+    } on FirebaseException catch (e) {
+      throw _problem(e, action);
+    }
+  }
+
+  /// Sends the documents of [query] as [T]s, newest first, again after
+  /// every change. A failure ends the stream with a [ReviewException].
+  Stream<List<T>> _watch<T>(
+    Query<Map<String, dynamic>> Function() query,
+    T Function(QueryDocumentSnapshot<Map<String, dynamic>> doc) convert,
+  ) async* {
+    try {
+      await for (final snapshot in query().snapshots()) {
+        final docs = [...snapshot.docs]
+          ..sort((a, b) => _changed(b).compareTo(_changed(a)));
+        yield [for (final doc in docs) convert(doc)];
+      }
+    } on FirebaseException catch (e) {
+      throw _problem(e, 'load the reviews');
+    }
+  }
+
+  static DateTime _changed(QueryDocumentSnapshot<Map<String, dynamic>> doc) =>
+      _toMyReview(doc).lastChanged;
+
+  static Review _toReview(QueryDocumentSnapshot<Map<String, dynamic>> doc) =>
+      Review.fromMap(doc.data(), id: doc.id);
+
+  static MyReview _toMyReview(
+    QueryDocumentSnapshot<Map<String, dynamic>> doc,
+  ) => MyReview.fromMap(doc.data(), id: doc.id);
+
+  static ReviewException _problem(FirebaseException e, String action) =>
+      ReviewException(switch (e.code) {
+        'permission-denied' => 'You are not allowed to $action.',
+        'unavailable' => "Couldn't $action. Check your internet and try again.",
+        _ => "Couldn't $action. Please try again.",
+      });
+}
+
+/// Keeps reviews in memory while the app runs. Tests use it, so they
+/// never touch Firebase.
 class FakeReviewRepository implements ReviewRepository {
   final Map<String, _Stored> _reviews = {};
   final StreamController<void> _changes = StreamController.broadcast(
@@ -56,8 +183,11 @@ class FakeReviewRepository implements ReviewRepository {
   );
 
   @override
-  Stream<List<Review>> watchLatestReviews({int limit = 10}) =>
-      _watch(() => [for (final s in _newestFirst().take(limit)) s.toReview()]);
+  Stream<List<Review>> watchLatestReviews({int limit = 10}) => _watch(() {
+    final byPosted = _reviews.values.toList()
+      ..sort((a, b) => b.review.posted.compareTo(a.review.posted));
+    return [for (final s in byPosted.take(limit)) s.toReview()];
+  });
 
   @override
   Stream<List<Review>> watchAllReviews() =>
@@ -72,7 +202,7 @@ class FakeReviewRepository implements ReviewRepository {
   );
 
   @override
-  Future<void> saveReview(
+  Future<bool> saveReview(
     MyReview review, {
     required String uid,
     String? authorHandle,
@@ -84,11 +214,13 @@ class FakeReviewRepository implements ReviewRepository {
       authorHandle: authorHandle,
     );
     _changes.add(null);
+    return true;
   }
 
   @override
-  Future<void> deleteReview(String reviewId) async {
+  Future<bool> deleteReview(String reviewId) async {
     if (_reviews.remove(reviewId) != null) _changes.add(null);
+    return true;
   }
 
   List<_Stored> _newestFirst() =>
