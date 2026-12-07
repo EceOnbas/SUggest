@@ -111,6 +111,34 @@ void main() {
       expect(first.dy, lessThan(second.dy));
     });
 
+    testWidgets('Change password asks, then emails a reset link', (
+      tester,
+    ) async {
+      await openProfile(tester);
+      await tapOn(tester, find.byTooltip('Settings'));
+      await tapText(tester, 'Change password');
+      expect(find.text('Change password?'), findsOneWidget);
+      expect(
+        find.text(
+          'We will email a link to deniz.yilmaz@sabanciuniv.edu. Open it to '
+          'choose a new password.',
+        ),
+        findsOneWidget,
+      );
+
+      await tapText(tester, 'Cancel');
+      expect(find.text('Change password?'), findsNothing);
+      expect(find.textContaining('Password reset link sent'), findsNothing);
+
+      await tapOn(tester, find.byTooltip('Settings'));
+      await tapText(tester, 'Change password');
+      await tapText(tester, 'Send link');
+      expect(
+        find.text('Password reset link sent to deniz.yilmaz@sabanciuniv.edu.'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('Manage and Settings open My Courses', (tester) async {
       await openProfile(tester);
       await tapOn(tester, manageCoursesLink);

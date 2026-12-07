@@ -4,9 +4,11 @@ import '../../core/routes/app_routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_text_styles.dart';
+import '../../core/utils/su_email.dart';
 import '../../core/widgets/app_bottom_sheet.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/app_toast.dart';
+import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/secondary_button.dart';
 import '../../core/widgets/state_views.dart';
 import '../../models/user_profile.dart';
@@ -33,6 +35,7 @@ import 'widgets/profile_widgets.dart';
 /// - "Manage" on Courses Taken opens My Courses.
 /// - "+ Write Review" and "Edit Review" open the review form; "Delete
 ///   Review" asks first.
+/// - "Change password" in Settings emails a password reset link.
 ///
 /// The setup answers and handle come from the auth service; contact
 /// details and graduation from [MyProfileStore]; reviews from the
@@ -132,7 +135,37 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
 
   void _clearSearch() => setState(_search.clear);
 
-  /// The gear: shortcuts to the edit screens and Log out.
+  /// Emails a reset link to the signed-in address. The new password is
+  /// chosen on the page the link opens, so the app never handles it.
+  Future<void> _changePassword() async {
+    final auth = _auth;
+    final email = _email;
+    final confirmed = await showConfirmDialog(
+      context: context,
+      title: 'Change password?',
+      message:
+          'We will email a link to $email. Open it to choose a new '
+          'password.',
+      confirmLabel: 'Send link',
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await auth.sendPasswordReset(localPart: SuEmail.split(email).localPart);
+    } on AuthException {
+      if (mounted) {
+        AppToast.show(
+          context,
+          'No connection. Check your internet and try again.',
+          isError: true,
+        );
+      }
+      return;
+    }
+    if (mounted) AppToast.show(context, 'Password reset link sent to $email.');
+  }
+
+  /// The gear: shortcuts to the edit screens, Change password and Log
+  /// out.
   Future<void> _openSettings() async {
     final choice = await showAppBottomSheet<_SettingsChoice>(
       context: context,
@@ -158,6 +191,8 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
         await _editAcademic();
       case _SettingsChoice.myCourses:
         await _openMyCourses();
+      case _SettingsChoice.password:
+        await _changePassword();
       case _SettingsChoice.logOut:
         await _logOut();
       case null:
@@ -386,6 +421,7 @@ enum _SettingsChoice {
   account('Edit account details'),
   academic('Edit academic info'),
   myCourses('My Courses'),
+  password('Change password'),
   logOut('Log out');
 
   const _SettingsChoice(this.label);
