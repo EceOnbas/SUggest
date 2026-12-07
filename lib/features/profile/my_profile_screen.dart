@@ -4,9 +4,11 @@ import '../../core/routes/app_routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_text_styles.dart';
+import '../../core/utils/su_email.dart';
 import '../../core/widgets/app_bottom_sheet.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/app_toast.dart';
+import '../../core/widgets/confirm_dialog.dart';
 import '../../core/widgets/secondary_button.dart';
 import '../../core/widgets/state_views.dart';
 import '../../models/user_profile.dart';
@@ -21,6 +23,7 @@ import 'my_profile_store.dart';
 import 'review_actions.dart';
 import 'utils/search_text.dart';
 import 'widgets/my_review_card.dart';
+import 'widgets/my_reviews_builder.dart';
 import 'widgets/profile_widgets.dart';
 
 /// Profile tab: account and contact details, academic information,
@@ -32,10 +35,12 @@ import 'widgets/profile_widgets.dart';
 /// - "Manage" on Courses Taken opens My Courses.
 /// - "+ Write Review" and "Edit Review" open the review form; "Delete
 ///   Review" asks first.
+/// - "Change password" in Settings emails a password reset link.
 ///
 /// The setup answers and handle come from the auth service; contact
-/// details, graduation and reviews from [MyProfileStore]. A new account
-/// starts empty.
+/// details and graduation from [MyProfileStore]; reviews from the
+/// `ReviewRepository` (Firestore), through [MyReviewsBuilder]. A new
+/// account starts empty.
 class MyProfileScreen extends StatefulWidget {
   const MyProfileScreen({super.key});
 
@@ -56,7 +61,6 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
   AuthService get _auth => AuthScope.of(context);
   String get _email => _auth.email ?? '';
   MyProfileData get _data => _store.dataFor(_email);
-  List<MyReview> get _reviews => _store.reviewsOf(_email);
 
   AccountDetails get _account => AccountDetails(
     fullName: _data.fullName,
@@ -74,8 +78,8 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
 
   /// Newest first (by the latest of posted and edited), then filtered by
   /// the search box.
-  List<MyReview> get _shownReviews {
-    final sorted = [..._reviews]
+  List<MyReview> _shownReviews(List<MyReview> reviews) {
+    final sorted = [...reviews]
       ..sort((a, b) => b.lastChanged.compareTo(a.lastChanged));
     return [
       for (final r in sorted)
@@ -131,7 +135,37 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
 
   void _clearSearch() => setState(_search.clear);
 
-  /// The gear: shortcuts to the edit screens and Log out.
+  /// Emails a reset link to the signed-in address. The new password is
+  /// chosen on the page the link opens, so the app never handles it.
+  Future<void> _changePassword() async {
+    final auth = _auth;
+    final email = _email;
+    final confirmed = await showConfirmDialog(
+      context: context,
+      title: 'Change password?',
+      message:
+          'We will email a link to $email. Open it to choose a new '
+          'password.',
+      confirmLabel: 'Send link',
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await auth.sendPasswordReset(localPart: SuEmail.split(email).localPart);
+    } on AuthException {
+      if (mounted) {
+        AppToast.show(
+          context,
+          'No connection. Check your internet and try again.',
+          isError: true,
+        );
+      }
+      return;
+    }
+    if (mounted) AppToast.show(context, 'Password reset link sent to $email.');
+  }
+
+  /// The gear: shortcuts to the edit screens, Change password and Log
+  /// out.
   Future<void> _openSettings() async {
     final choice = await showAppBottomSheet<_SettingsChoice>(
       context: context,
@@ -157,6 +191,8 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
         await _editAcademic();
       case _SettingsChoice.myCourses:
         await _openMyCourses();
+      case _SettingsChoice.password:
+        await _changePassword();
       case _SettingsChoice.logOut:
         await _logOut();
       case null:
@@ -168,26 +204,28 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
   Widget build(BuildContext context) {
     // Depend on the auth service, so a saved profile or handle rebuilds.
     AuthScope.of(context);
-    return ListenableBuilder(
-      listenable: _store,
-      builder: (context, _) => Scaffold(
-        body: SafeArea(
-          bottom: false,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _Header(onLogOut: _logOut, onSettings: _openSettings),
-                const SizedBox(height: 20),
-                _buildAccountCard(),
-                const SizedBox(height: AppSpacing.lg),
-                _buildAcademicCard(),
-                const SizedBox(height: AppSpacing.lg),
-                _buildCoursesCard(),
-                const SizedBox(height: 28),
-                ..._buildReviews(),
-              ],
+    return MyReviewsBuilder(
+      builder: (context, reviews) => ListenableBuilder(
+        listenable: _store,
+        builder: (context, _) => Scaffold(
+          body: SafeArea(
+            bottom: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Header(onLogOut: _logOut, onSettings: _openSettings),
+                  const SizedBox(height: 20),
+                  _buildAccountCard(),
+                  const SizedBox(height: AppSpacing.lg),
+                  _buildAcademicCard(),
+                  const SizedBox(height: AppSpacing.lg),
+                  _buildCoursesCard(reviews),
+                  const SizedBox(height: 28),
+                  ..._buildReviews(reviews),
+                ],
+              ),
             ),
           ),
         ),
@@ -256,9 +294,9 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
 
   /// A summary of My Courses: how many, how many still to review, and
   /// the most recent term's courses.
-  Widget _buildCoursesCard() {
+  Widget _buildCoursesCard(MyReviews reviews) {
     final courses = MyCourse.allOf(_auth.profile);
-    final reviewed = {for (final r in _reviews) r.courseCode};
+    final reviewed = reviews.courseCodes;
     final latest = courses.isEmpty ? null : courses.first.term;
     return ProfileSectionCard(
       title: 'Courses Taken',
@@ -291,8 +329,11 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
     );
   }
 
-  List<Widget> _buildReviews() {
-    final shown = _shownReviews;
+  /// The My Reviews heading, then the list, or its loading, error or
+  /// empty state.
+  List<Widget> _buildReviews(MyReviews reviews) {
+    final list = reviews.list ?? const <MyReview>[];
+    final shown = _shownReviews(list);
     return [
       Wrap(
         alignment: WrapAlignment.spaceBetween,
@@ -319,7 +360,15 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
         ],
       ),
       const SizedBox(height: AppSpacing.md),
-      if (_reviews.isNotEmpty) ...[
+      if (reviews.loading)
+        const LoadingList(itemCount: 2, label: 'Loading your reviews')
+      else if (reviews.error != null)
+        ErrorState(
+          title: "Couldn't load your reviews",
+          message: '${reviews.error}',
+          onRetry: reviews.retry,
+        ),
+      if (list.isNotEmpty) ...[
         AppTextField(
           label: 'Search my reviews',
           controller: _search,
@@ -337,7 +386,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
         ),
         const SizedBox(height: AppSpacing.md),
       ],
-      if (_reviews.isEmpty)
+      if (reviews.list?.isEmpty ?? false)
         EmptyState(
           icon: Icons.rate_review_outlined,
           title: 'No reviews yet',
@@ -372,6 +421,7 @@ enum _SettingsChoice {
   account('Edit account details'),
   academic('Edit academic info'),
   myCourses('My Courses'),
+  password('Change password'),
   logOut('Log out');
 
   const _SettingsChoice(this.label);

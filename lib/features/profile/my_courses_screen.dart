@@ -20,6 +20,7 @@ import 'my_profile_store.dart';
 import 'profile_mock_data.dart';
 import 'review_actions.dart';
 import 'utils/search_text.dart';
+import 'widgets/my_reviews_builder.dart';
 import 'widgets/profile_widgets.dart';
 import 'widgets/suggestion_field.dart';
 
@@ -47,74 +48,93 @@ class MyCoursesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = AuthScope.of(context);
     final email = auth.email ?? '';
-    return ListenableBuilder(
-      listenable: MyProfileStore.instance,
-      builder: (context, _) {
-        final store = MyProfileStore.instance;
-        final courses = MyCourse.allOf(auth.profile);
-        final reviewed = {
-          for (final r in store.reviewsOf(email)) r.courseCode: r,
-        };
-        return Scaffold(
-          body: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      const AppBackButton(),
-                      Expanded(
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            'My Courses',
-                            style: AppTextStyles.heading.copyWith(fontSize: 24),
+    return MyReviewsBuilder(
+      builder: (context, reviews) => ListenableBuilder(
+        listenable: MyProfileStore.instance,
+        builder: (context, _) {
+          final store = MyProfileStore.instance;
+          final courses = MyCourse.allOf(auth.profile);
+          final reviewed = {
+            for (final r in reviews.list ?? const <MyReview>[]) r.courseCode: r,
+          };
+          return Scaffold(
+            body: SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const AppBackButton(),
+                        Expanded(
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              'My Courses',
+                              style: AppTextStyles.heading.copyWith(
+                                fontSize: 24,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    'The courses you finished at SU. You can review a '
-                    'course once it is here.',
-                    style: AppTextStyles.helper,
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  _AddCourseCard(
-                    profile: auth.profile,
-                    graduated: store.dataFor(email).graduated,
-                    preselectedCode: preselectedCode,
-                    onAdd: (taken) => _add(context, taken),
-                  ),
-                  const SizedBox(height: 28),
-                  Semantics(
-                    header: true,
-                    child: Text('Courses Taken', style: AppTextStyles.heading),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    coursesSummary(courses, reviewed.keys.toSet()),
-                    style: AppTextStyles.helper,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  if (courses.isEmpty)
-                    const EmptyState(
-                      icon: Icons.menu_book_outlined,
-                      title: 'No courses yet',
-                      message:
-                          'Add the courses you finished above. Then you '
-                          'can review them.',
+                      ],
                     ),
-                  ..._buildTerms(context, courses, reviewed),
-                ],
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'The courses you finished at SU. You can review a '
+                      'course once it is here.',
+                      style: AppTextStyles.helper,
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    _AddCourseCard(
+                      profile: auth.profile,
+                      graduated: store.dataFor(email).graduated,
+                      preselectedCode: preselectedCode,
+                      onAdd: (taken) => _add(context, taken),
+                    ),
+                    const SizedBox(height: 28),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        'Courses Taken',
+                        style: AppTextStyles.heading,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    // Which courses are reviewed comes with the reviews,
+                    // so the list waits for them.
+                    if (reviews.loading)
+                      const LoadingList(label: 'Loading your courses')
+                    else if (reviews.error != null)
+                      ErrorState(
+                        title: "Couldn't load your reviews",
+                        message: '${reviews.error}',
+                        onRetry: reviews.retry,
+                      )
+                    else ...[
+                      Text(
+                        coursesSummary(courses, reviewed.keys.toSet()),
+                        style: AppTextStyles.helper,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      if (courses.isEmpty)
+                        const EmptyState(
+                          icon: Icons.menu_book_outlined,
+                          title: 'No courses yet',
+                          message:
+                              'Add the courses you finished above. Then you '
+                              'can review them.',
+                        ),
+                      ..._buildTerms(context, courses, reviewed),
+                    ],
+                  ],
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
