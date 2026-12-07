@@ -26,8 +26,8 @@ void main() {
 
   setUp(() => repo = FakeReviewRepository());
 
-  test('the app default is the in-memory repository for now', () {
-    expect(ReviewRepository(), isA<FakeReviewRepository>());
+  test('the app uses Firestore, without touching it until a query runs', () {
+    expect(ReviewRepository(), isA<FirestoreReviewRepository>());
   });
 
   test('create, read, update and delete', () async {
