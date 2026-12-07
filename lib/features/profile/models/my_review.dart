@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../../../models/review_topic.dart';
 
 /// How each [ReviewTopic] is shown when a student rates one course from
@@ -74,6 +76,52 @@ class MyReview {
 
   /// What the My Reviews search looks in: course, term and instructor.
   String get searchText => '$courseLabel $term $instructor';
+
+  /// The review as a Firestore document in `reviews`. The repository
+  /// adds the author's `uid` and `authorHandle`.
+  Map<String, dynamic> toMap() => {
+    'courseCode': courseCode,
+    'courseTitle': courseTitle,
+    'term': term,
+    'instructor': instructor,
+    'ratings': {for (final e in ratings.entries) e.key.name: e.value},
+    'tags': [for (final t in tags) t.name],
+    'feedback': feedback,
+    'posted': Timestamp.fromDate(posted),
+    'edited': edited == null ? null : Timestamp.fromDate(edited!),
+  };
+
+  /// Reads a `reviews` document. [id] is the document id. Missing or
+  /// wrong fields get empty defaults, so a broken document never crashes
+  /// the list.
+  factory MyReview.fromMap(Map<String, dynamic> map, {String id = ''}) {
+    final ratings = <ReviewTopic, int>{};
+    final rawRatings = map['ratings'];
+    if (rawRatings is Map) {
+      for (final topic in ReviewTopic.values) {
+        final score = rawRatings[topic.name];
+        if (score is num) ratings[topic] = score.toInt().clamp(1, 5);
+      }
+    }
+    return MyReview(
+      id: id,
+      courseCode: (map['courseCode'] as String?) ?? '',
+      courseTitle: (map['courseTitle'] as String?) ?? '',
+      term: (map['term'] as String?) ?? '',
+      instructor: (map['instructor'] as String?) ?? '',
+      ratings: Map.unmodifiable(ratings),
+      tags: ReviewTopic.listFrom(map['tags']),
+      feedback: (map['feedback'] as String?) ?? '',
+      posted: _date(map['posted']) ?? DateTime.fromMillisecondsSinceEpoch(0),
+      edited: _date(map['edited']),
+    );
+  }
+
+  static DateTime? _date(Object? value) => switch (value) {
+    Timestamp() => value.toDate(),
+    DateTime() => value,
+    _ => null,
+  };
 
   /// A copy after editing. The course cannot change.
   MyReview edit({
