@@ -1,30 +1,48 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 
 import 'package:suggest/core/routes/app_routes.dart';
 import 'package:suggest/core/theme/app_theme.dart';
 import 'package:suggest/core/widgets/app_card.dart';
 import 'package:suggest/core/widgets/app_text_field.dart';
 import 'package:suggest/features/profile/my_profile_screen.dart';
+import 'package:suggest/features/profile/models/my_review.dart';
 import 'package:suggest/features/profile/my_profile_store.dart';
+import 'package:suggest/features/profile/profile_mock_data.dart';
 import 'package:suggest/features/profile/widgets/my_review_card.dart';
 import 'package:suggest/features/profile/widgets/rating_row.dart';
 import 'package:suggest/models/review_topic.dart';
 import 'package:suggest/models/user_profile.dart';
 import 'package:suggest/services/auth_service.dart';
 import 'package:suggest/services/fake_auth_service.dart';
+import 'package:suggest/services/review_repository.dart';
+
+/// The in-memory reviews of the screen [openProfile] opened last.
+late FakeReviewRepository testReviews;
+
+/// The signed-in student's reviews in [testReviews], newest first.
+/// Read outside the test's fake clock, where a stream's `first` would
+/// never arrive.
+Future<List<MyReview>> savedReviews(
+  WidgetTester tester,
+  FakeAuthService auth,
+) async =>
+    (await tester.runAsync(() => testReviews.watchMyReviews(auth.uid!).first))!;
 
 /// Opens My Profile signed in. By default it is the showcase account,
 /// which has a full profile, six courses and two reviews. With
 /// [showcase] false it is the empty demo account. [profile] replaces the
 /// profile setup answers; for the empty account, null means setup was
-/// never finished.
+/// never finished. [reviews] replaces the in-memory review repository,
+/// for example with one that fails.
 Future<FakeAuthService> openProfile(
   WidgetTester tester, {
   Size size = const Size(390, 844),
   double textScale = 1,
   bool showcase = true,
   UserProfile? profile,
+  FakeReviewRepository? reviews,
 }) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
@@ -45,13 +63,28 @@ Future<FakeAuthService> openProfile(
     password: FakeAuthService.demoAccounts[name]!,
   );
   if (profile != null) await auth.saveProfile(profile);
+  // Reviews live in memory, never in Firebase. The showcase account
+  // starts with its two reviews.
+  testReviews = reviews ?? FakeReviewRepository();
+  if (showcase) {
+    for (final review in ProfileMockData.showcaseReviews) {
+      await testReviews.saveReview(
+        review,
+        uid: auth.uid!,
+        authorHandle: auth.handle,
+      );
+    }
+  }
   await tester.pumpWidget(
     AuthScope(
       service: auth,
-      child: MaterialApp(
-        theme: AppTheme.light,
-        home: const MyProfileScreen(),
-        onGenerateRoute: AppRoutes.onGenerateRoute,
+      child: Provider<ReviewRepository>.value(
+        value: testReviews,
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const MyProfileScreen(),
+          onGenerateRoute: AppRoutes.onGenerateRoute,
+        ),
       ),
     ),
   );
@@ -146,3 +179,54 @@ Finder lockedField(String label) => find.descendant(
 /// show the same course name).
 Finder inReviews(String text) =>
     find.descendant(of: find.byType(MyReviewCard), matching: find.text(text));
+
+/// An in-memory repository that fails while [failing] is true, as
+/// Firestore does without a connection.
+class FailingReviewRepository extends FakeReviewRepository {
+  bool failing = true;
+
+  static const problem = ReviewException(
+    "Couldn't save your review. Check your internet and try again.",
+  );
+
+  @override
+  Stream<List<MyReview>> watchMyReviews(String uid) => failing
+      ? Stream.error(const ReviewException('No connection.'))
+      : super.watchMyReviews(uid);
+
+  @override
+  Future<bool> saveReview(
+    MyReview review, {
+    required String uid,
+    String? authorHandle,
+  }) async {
+    if (failing) throw problem;
+    return super.saveReview(review, uid: uid, authorHandle: authorHandle);
+  }
+
+  @override
+  Future<bool> deleteReview(String reviewId) async {
+    if (failing) throw problem;
+    return super.deleteReview(reviewId);
+  }
+}
+
+/// An in-memory repository with no connection: changes are kept, as
+/// Firestore keeps them on the phone, but never reach the server.
+class OfflineReviewRepository extends FakeReviewRepository {
+  @override
+  Future<bool> saveReview(
+    MyReview review, {
+    required String uid,
+    String? authorHandle,
+  }) async {
+    await super.saveReview(review, uid: uid, authorHandle: authorHandle);
+    return false;
+  }
+
+  @override
+  Future<bool> deleteReview(String reviewId) async {
+    await super.deleteReview(reviewId);
+    return false;
+  }
+}
