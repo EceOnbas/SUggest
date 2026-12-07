@@ -25,4 +25,17 @@ class Review {
   /// The author's public handle without the "@", for example
   /// "bosphorus_coder". Null for reviews that show no handle.
   final String? authorHandle;
+
+  /// Reads a `reviews` document, the same one My Profile reads as a
+  /// `MyReview`: the written feedback is [text] and the tags are
+  /// [topics]. Missing fields get empty defaults.
+  factory Review.fromMap(Map<String, dynamic> map, {String id = ''}) => Review(
+    id: id,
+    courseCode: (map['courseCode'] as String?) ?? '',
+    term: (map['term'] as String?) ?? '',
+    instructor: (map['instructor'] as String?) ?? '',
+    text: (map['feedback'] as String?) ?? '',
+    topics: ReviewTopic.listFrom(map['tags']),
+    authorHandle: map['authorHandle'] as String?,
+  );
 }

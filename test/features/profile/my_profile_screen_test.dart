@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:suggest/features/profile/edit_academic_screen.dart';
 import 'package:suggest/features/profile/models/my_review.dart';
 import 'package:suggest/features/profile/my_courses_screen.dart';
-import 'package:suggest/features/profile/my_profile_store.dart';
 import 'package:suggest/features/profile/widgets/my_review_card.dart';
 import 'package:suggest/features/profile/widgets/profile_widgets.dart';
 import 'package:suggest/features/profile/write_review_screen.dart';
@@ -112,6 +111,34 @@ void main() {
       expect(first.dy, lessThan(second.dy));
     });
 
+    testWidgets('Change password asks, then emails a reset link', (
+      tester,
+    ) async {
+      await openProfile(tester);
+      await tapOn(tester, find.byTooltip('Settings'));
+      await tapText(tester, 'Change password');
+      expect(find.text('Change password?'), findsOneWidget);
+      expect(
+        find.text(
+          'We will email a link to deniz.yilmaz@sabanciuniv.edu. Open it to '
+          'choose a new password.',
+        ),
+        findsOneWidget,
+      );
+
+      await tapText(tester, 'Cancel');
+      expect(find.text('Change password?'), findsNothing);
+      expect(find.textContaining('Password reset link sent'), findsNothing);
+
+      await tapOn(tester, find.byTooltip('Settings'));
+      await tapText(tester, 'Change password');
+      await tapText(tester, 'Send link');
+      expect(
+        find.text('Password reset link sent to deniz.yilmaz@sabanciuniv.edu.'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('Manage and Settings open My Courses', (tester) async {
       await openProfile(tester);
       await tapOn(tester, manageCoursesLink);
@@ -187,7 +214,7 @@ void main() {
       await tapOn(tester, find.widgetWithText(FilledButton, 'Delete'));
       expect(find.byType(MyReviewCard), findsOneWidget);
       expect(find.text('Review deleted.'), findsOneWidget);
-      expect(MyProfileStore.instance.reviewsOf(auth.email!), hasLength(1));
+      expect(await savedReviews(tester, auth), hasLength(1));
       // The course stays in My Courses, now waiting for a review.
       expect(find.text('6 courses · 5 not reviewed yet'), findsOneWidget);
     });
@@ -520,7 +547,10 @@ void main() {
         ),
         findsOneWidget,
       );
-      final saved = MyProfileStore.instance.reviewFor(auth.email!, 'CS 300')!;
+      final saved = (await savedReviews(
+        tester,
+        auth,
+      )).firstWhere((r) => r.courseCode == 'CS 300');
       expect(saved.tags, [ReviewTopic.workload]);
       expect(saved.feedback, 'Weekly labs keep you on track.');
     });

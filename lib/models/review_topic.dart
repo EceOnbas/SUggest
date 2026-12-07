@@ -11,6 +11,16 @@ enum ReviewTopic {
   /// Text shown on screen.
   final String label;
 
+  /// The topics named in a Firestore list such as `["workload"]`, in
+  /// enum order. Unknown names are skipped.
+  static List<ReviewTopic> listFrom(Object? names) {
+    if (names is! List) return const [];
+    return [
+      for (final topic in values)
+        if (names.contains(topic.name)) topic,
+    ];
+  }
+
   /// A short word for an average rating, for example 3.6 difficulty is
   /// "fairly hard". Ratings are on the 1–5 scale.
   String wordFor(double average) {

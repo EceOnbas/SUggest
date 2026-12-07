@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/routes/app_routes.dart';
 import '../../core/theme/app_colors.dart';
@@ -16,9 +17,10 @@ import '../../core/widgets/state_views.dart';
 import '../../core/widgets/text_link.dart';
 import '../../models/review_topic.dart';
 import '../../services/auth_service.dart';
+import '../../services/review_repository.dart';
 import 'models/my_course.dart';
 import 'models/my_review.dart';
-import 'my_profile_store.dart';
+import 'widgets/my_reviews_builder.dart';
 import 'widgets/rating_row.dart';
 
 /// "Write Review", or "Edit Review" for a course already reviewed.
@@ -26,7 +28,7 @@ import 'widgets/rating_row.dart';
 /// Only courses on My Courses can be reviewed, once each. Picking one
 /// fills in its term and instructor from My Courses; they cannot be
 /// changed here. All four ratings are needed; tags and written feedback
-/// are optional.
+/// are optional. Submit saves through the `ReviewRepository`.
 ///
 /// Open it with `Navigator.pushNamed(context, AppRoutes.writeReview)`.
 /// As `arguments`, pass the [MyReview] to edit, or a course code such as
@@ -41,16 +43,28 @@ class WriteReviewScreen extends StatefulWidget {
   /// The course to start with, for example "CS 310".
   final String? courseCode;
 
+  /// Shown when Submit finds no connection.
+  static const offlineMessage =
+      'No connection. Your review is saved on this phone and will be '
+      'posted when you are back online.';
+
   @override
   State<WriteReviewScreen> createState() => _WriteReviewScreenState();
 }
 
 class _WriteReviewScreenState extends State<WriteReviewScreen> {
   /// The review being edited, or null for a new one. Found when the
-  /// screen first opens.
+  /// student's reviews first arrive.
   MyReview? _existing;
   bool get _editing => _existing != null;
   bool _started = false;
+
+  /// The courses already reviewed when the screen opened. Kept fixed, so
+  /// the form does not change under the user after Submit saves.
+  Set<String> _reviewed = const {};
+
+  /// True while Submit is saving.
+  bool _saving = false;
 
   /// The chosen course's code.
   String? _code;
@@ -62,18 +76,14 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
   /// Errors only show once the user has tried to submit.
   bool _triedToSubmit = false;
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  /// Fills in the form once the student's reviews have loaded.
+  void _start(MyReviews reviews) {
     if (_started) return;
     _started = true;
-    final email = AuthScope.of(context).email ?? '';
-    final code = widget.courseCode;
-    final existing =
-        widget.existing ??
-        (code == null ? null : MyProfileStore.instance.reviewFor(email, code));
+    _reviewed = reviews.courseCodes;
+    final existing = widget.existing ?? reviews.forCourse(widget.courseCode);
     _existing = existing;
-    _code = existing?.courseCode ?? code;
+    _code = existing?.courseCode ?? widget.courseCode;
     if (existing != null) {
       _scores.addAll(existing.ratings);
       _tags.addAll(existing.tags);
@@ -97,7 +107,8 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
       ? 'Please rate all four course criteria before submitting.'
       : null;
 
-  void _submit(MyCourse? course) {
+  Future<void> _submit(MyCourse? course) async {
+    if (_saving) return;
     final problem = course == null && !_editing
         ? 'Choose one of your courses to review.'
         : _ratingsProblem();
@@ -115,7 +126,8 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
     final existing = _existing;
     final review = existing == null
         ? MyReview(
-            id: 'my-${now.microsecondsSinceEpoch}',
+            // An empty id makes the repository create a new review.
+            id: '',
             courseCode: course!.code,
             courseTitle: course.title,
             term: course.term,
@@ -133,22 +145,78 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
             feedback: _feedback.text.trim(),
             edited: now,
           );
-    final email = AuthScope.of(context).email;
-    if (email != null) MyProfileStore.instance.saveReview(email, review);
-    Navigator.pop(context, review);
+    final auth = AuthScope.of(context);
+    final uid = auth.uid;
+    if (uid == null) {
+      AppToast.show(context, 'Log in to post a review.', isError: true);
+      return;
+    }
+    final repository = context.read<ReviewRepository>();
+    setState(() => _saving = true);
+    final bool sent;
+    try {
+      sent = await repository.saveReview(
+        review,
+        uid: uid,
+        authorHandle: auth.handle,
+      );
+    } on ReviewException catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      AppToast.show(context, e.message, isError: true);
+      return;
+    }
+    if (!mounted) return;
+    if (sent) {
+      Navigator.pop(context, review);
+    } else {
+      // Kept on the phone and posted once online. Closing returns null,
+      // so the screen below does not say it was posted.
+      AppToast.show(context, WriteReviewScreen.offlineMessage);
+      Navigator.pop(context);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    return MyReviewsBuilder(
+      builder: (context, reviews) {
+        if (reviews.list != null) _start(reviews);
+        return Scaffold(
+          body: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Header(title: _editing ? 'Edit Review' : 'Write Review'),
+                  const SizedBox(height: 20),
+                  if (!_started && reviews.error != null)
+                    ErrorState(
+                      title: "Couldn't load your reviews",
+                      message: '${reviews.error}',
+                      onRetry: reviews.retry,
+                    )
+                  else if (!_started)
+                    const LoadingList(itemCount: 2, label: 'Loading')
+                  else
+                    _buildBody(),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// The form, or a message when there is no course to review.
+  Widget _buildBody() {
     final auth = AuthScope.of(context);
-    final email = auth.email ?? '';
     final courses = MyCourse.allOf(auth.profile);
-    final reviewed = {
-      for (final r in MyProfileStore.instance.reviewsOf(email)) r.courseCode,
-    };
     final open = [
       for (final c in courses)
-        if (!reviewed.contains(c.code)) c,
+        if (!_reviewed.contains(c.code)) c,
     ];
     final code = widget.courseCode;
 
@@ -189,22 +257,7 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
     } else {
       body = _buildForm(courses, open, auth.handle);
     }
-
-    return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _Header(title: _editing ? 'Edit Review' : 'Write Review'),
-              const SizedBox(height: 20),
-              body,
-            ],
-          ),
-        ),
-      ),
-    );
+    return body;
   }
 
   /// The review form. [open] are the courses not reviewed yet.
@@ -375,6 +428,7 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
         ],
         PrimaryButton(
           label: _editing ? 'Save Changes' : 'Submit',
+          loading: _saving,
           onPressed: () => _submit(course),
         ),
         if (_editing)

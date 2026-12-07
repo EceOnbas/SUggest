@@ -9,8 +9,9 @@ import 'my_profile_store.dart';
 /// Courses, terms, majors, minors and universities come from `MockData`;
 /// the showcase account's setup answers and handle live in
 /// [FakeAuthService]. This file only adds what My Profile needs on top:
-/// the showcase student's contact details and reviews. Firebase replaces
-/// it in Step 3.
+/// the showcase student's contact details. Reviews are in Firestore;
+/// [showcaseReviews] only fills the in-memory review repository in
+/// tests.
 abstract final class ProfileMockData {
   /// The full address of the showcase account.
   static final showcaseEmail = SuEmail.full(FakeAuthService.showcaseAccount);
@@ -43,12 +44,11 @@ abstract final class ProfileMockData {
       fullName: 'Deniz Yılmaz',
       backupEmail: 'deniz.backup@gmail.com',
       phone: '+90 532 555 0199',
-      reviews: showcaseReviews,
     );
   }
 
-  /// The showcase student's reviews. Each one is for a course on their
-  /// My Courses list, with the same term and instructor.
+  /// The showcase student's reviews, for tests. Each one is for a course
+  /// on their My Courses list, with the same term and instructor.
   static final showcaseReviews = [
     MyReview(
       id: 'my-1',
