@@ -14,7 +14,6 @@ import '../../data/mock_data.dart';
 import '../../models/user_profile.dart';
 import 'models/my_course.dart';
 import 'models/profile_details.dart';
-import 'profile_mock_data.dart';
 import 'utils/search_text.dart';
 import 'widgets/suggestion_field.dart';
 
@@ -59,9 +58,9 @@ class _EditAcademicScreenState extends State<EditAcademicScreen> {
           : _start.exchangeTerm(field),
   };
   late String _graduationYear =
-      ProfileMockData.graduationYears.contains(_start.graduationYear)
+      AcademicDetails.graduationYears.contains(_start.graduationYear)
       ? _start.graduationYear
-      : ProfileMockData.graduationYears.first;
+      : AcademicDetails.graduationYears.first;
 
   late final _major = TextEditingController(text: _start.major);
   late final _extras = {
@@ -377,7 +376,7 @@ class _EditAcademicScreenState extends State<EditAcademicScreen> {
   Widget _buildGraduationYear() {
     return AppDropdownField<String>(
       label: 'Graduation Year',
-      items: ProfileMockData.graduationYears,
+      items: AcademicDetails.graduationYears,
       itemLabel: (year) => 'Class of $year',
       value: _graduationYear,
       onChanged: (value) => setState(() => _graduationYear = value!),

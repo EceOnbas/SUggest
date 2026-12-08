@@ -1,6 +1,67 @@
 import '../../../data/mock_data.dart';
 import '../../../models/user_profile.dart';
 
+/// What My Profile saves for one account besides the setup answers
+/// (those stay in `AuthService.profile`): the private contact details
+/// and graduation. Saved in Firestore as `profileDetails/{uid}`.
+class MyProfileData {
+  const MyProfileData({
+    this.fullName = '',
+    this.backupEmail = '',
+    this.phone = '',
+    this.graduated = false,
+    this.graduationYear = '2026',
+  });
+
+  /// Reads a `profileDetails` document. A missing or wrong field gets
+  /// its default value, so a broken document never crashes the screen.
+  factory MyProfileData.fromMap(Map<String, dynamic>? map) {
+    String text(String key) => switch (map?[key]) {
+      final String value => value,
+      _ => '',
+    };
+    final year = text('graduationYear');
+    return MyProfileData(
+      fullName: text('fullName'),
+      backupEmail: text('backupEmail'),
+      phone: text('phone'),
+      graduated: map?['graduated'] == true,
+      graduationYear: year.isEmpty ? '2026' : year,
+    );
+  }
+
+  /// Empty strings mean "not given".
+  final String fullName;
+  final String backupEmail;
+  final String phone;
+  final bool graduated;
+
+  /// For example "2024"; used only when [graduated].
+  final String graduationYear;
+
+  Map<String, dynamic> toMap() => {
+    'fullName': fullName,
+    'backupEmail': backupEmail,
+    'phone': phone,
+    'graduated': graduated,
+    'graduationYear': graduationYear,
+  };
+
+  MyProfileData copyWith({
+    String? fullName,
+    String? backupEmail,
+    String? phone,
+    bool? graduated,
+    String? graduationYear,
+  }) => MyProfileData(
+    fullName: fullName ?? this.fullName,
+    backupEmail: backupEmail ?? this.backupEmail,
+    phone: phone ?? this.phone,
+    graduated: graduated ?? this.graduated,
+    graduationYear: graduationYear ?? this.graduationYear,
+  );
+}
+
 /// The private account and contact details on My Profile.
 ///
 /// Only [handle] is ever shown to other students (on reviews); the rest
@@ -118,6 +179,17 @@ class AcademicDetails {
       },
     );
   }
+
+  /// The graduation years a student can pick, newest first: "Class of
+  /// 2026" back to "Class of 2021".
+  static const graduationYears = [
+    '2026',
+    '2025',
+    '2024',
+    '2023',
+    '2022',
+    '2021',
+  ];
 
   final String major;
   final bool graduated;
