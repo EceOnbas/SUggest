@@ -26,16 +26,6 @@ abstract final class ProfileMockData {
     '2021',
   ];
 
-  /// Extra search words for some courses, by course code. They only
-  /// help find a course; the course's own name is what is saved.
-  static const courseAliases = {
-    'CS 310': ['mobile app development'],
-    'CS 201': ['intro to computing'],
-    'CS 300': ['ds', 'algorithms'],
-    'MATH 102': ['calc 2'],
-    'MATH 201': ['linear algebra', 'linalg'],
-  };
-
   /// What My Profile starts with for [email]: empty for every account
   /// except the showcase one.
   static MyProfileData startingDataFor(String email) {
