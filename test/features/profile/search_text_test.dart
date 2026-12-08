@@ -4,11 +4,12 @@ import 'package:suggest/data/mock_data.dart';
 import 'package:suggest/features/profile/models/my_course.dart';
 import 'package:suggest/features/profile/models/my_review.dart';
 import 'package:suggest/features/profile/models/profile_details.dart';
-import 'package:suggest/features/profile/profile_mock_data.dart';
 import 'package:suggest/features/profile/utils/search_text.dart';
 import 'package:suggest/models/review_topic.dart';
 import 'package:suggest/models/user_profile.dart';
 import 'package:suggest/services/fake_auth_service.dart';
+
+import 'profile_test_data.dart';
 
 void main() {
   group('normalizeSearchText', () {
@@ -175,8 +176,9 @@ void main() {
       final terms = [for (final c in courses) c.term];
       final sorted = [...terms]..sort((a, b) => compareTerms(b, a));
       expect(terms, sorted);
+      final catalog = {for (final c in MockData.courses) c.code: c.title};
       for (final c in courses) {
-        expect(c.course, isNotNull, reason: '${c.code} is in MockData');
+        expect(catalog[c.code], c.title, reason: '${c.code} is in MockData');
       }
     });
 
@@ -185,7 +187,7 @@ void main() {
         for (final c in MyCourse.allOf(FakeAuthService.showcaseProfile))
           c.code: c,
       };
-      for (final review in ProfileMockData.showcaseReviews) {
+      for (final review in ProfileTestData.showcaseReviews) {
         final course = courses[review.courseCode];
         expect(course, isNotNull, reason: review.courseCode);
         expect(review.term, course!.term);

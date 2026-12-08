@@ -2,41 +2,31 @@ import '../../../data/mock_data.dart';
 import '../../../models/course.dart';
 import '../../../models/user_profile.dart';
 
-/// A course on My Courses: what the student saved ([taken]) and the
-/// team's catalog entry it belongs to ([course]).
+/// A course on My Courses, as the student saved it ([taken]).
 ///
 /// [TakenCourse] stores the course as its full name ("CS 310 Mobile
-/// Application Development"), so this finds the catalog entry by that
-/// name.
+/// Application Development"). A course code is always two words, so the
+/// code and title are read from that name and no course list is needed.
 class MyCourse {
-  MyCourse(this.taken) : course = _catalogCourse(taken.courseName);
+  MyCourse(this.taken);
 
   final TakenCourse taken;
 
-  /// Null only for an old entry whose course left the catalog.
-  final Course? course;
+  List<String> get _words => taken.courseName.trim().split(RegExp(r'\s+'));
 
-  static Course? _catalogCourse(String fullName) {
-    for (final c in MockData.courses) {
-      if (c.fullName == fullName) return c;
-    }
-    return null;
-  }
+  /// "CS 310".
+  String get code => _words.take(2).join(' ');
 
-  /// "CS 310". For a course not in the catalog, the first two words.
-  String get code =>
-      course?.code ?? taken.courseName.split(' ').take(2).join(' ');
-
-  /// "Mobile Application Development", or '' when unknown.
-  String get title => course?.title ?? '';
+  /// "Mobile Application Development", or '' when the name has no title.
+  String get title => _words.skip(2).join(' ');
 
   /// "CS 310 · Mobile Application Development".
-  String get label => course == null ? taken.courseName : courseLabel(course!);
+  String get label => title.isEmpty ? code : '$code · $title';
 
   String get term => taken.term;
   String get instructor => taken.instructor;
 
-  /// The text a student picks for [course], for example
+  /// The text a student picks for a catalog [course], for example
   /// "CS 310 · Mobile Application Development".
   static String courseLabel(Course course) =>
       '${course.code} · ${course.title}';

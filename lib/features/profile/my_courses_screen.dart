@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
@@ -14,10 +15,10 @@ import '../../data/mock_data.dart';
 import '../../models/course.dart';
 import '../../models/user_profile.dart';
 import '../../services/auth_service.dart';
+import '../../services/course_catalog.dart';
 import 'models/my_course.dart';
 import 'models/my_review.dart';
 import 'my_profile_store.dart';
-import 'profile_mock_data.dart';
 import 'review_actions.dart';
 import 'utils/search_text.dart';
 import 'widgets/my_reviews_builder.dart';
@@ -28,7 +29,7 @@ import 'widgets/suggestion_field.dart';
 /// they took them, newest first.
 ///
 /// - Courses can only be added from the team's course list
-///   ([MockData.courses]), for a finished term, once each.
+///   ([CourseCatalog], from Provider), for a finished term, once each.
 /// - "Reviewed" opens the course's review; "Write review" opens the form
 ///   with the course filled in.
 /// - A reviewed course cannot be removed until its review is deleted.
@@ -47,12 +48,14 @@ class MyCoursesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final auth = AuthScope.of(context);
-    final email = auth.email ?? '';
+    // Nullable: a screen shown without the app's providers says the
+    // course list could not load instead of crashing.
+    final catalog = context.watch<CourseCatalog?>();
     return MyReviewsBuilder(
       builder: (context, reviews) => ListenableBuilder(
         listenable: MyProfileStore.instance,
         builder: (context, _) {
-          final store = MyProfileStore.instance;
+          final store = MyProfileStore.instance..loadFor(auth.uid);
           final courses = MyCourse.allOf(auth.profile);
           final reviewed = {
             for (final r in reviews.list ?? const <MyReview>[]) r.courseCode: r,
@@ -87,12 +90,7 @@ class MyCoursesScreen extends StatelessWidget {
                       style: AppTextStyles.helper,
                     ),
                     const SizedBox(height: AppSpacing.lg),
-                    _AddCourseCard(
-                      profile: auth.profile,
-                      graduated: store.dataFor(email).graduated,
-                      preselectedCode: preselectedCode,
-                      onAdd: (taken) => _add(context, taken),
-                    ),
+                    _buildAddCard(context, auth, catalog, store),
                     const SizedBox(height: 28),
                     Semantics(
                       header: true,
@@ -135,6 +133,49 @@ class MyCoursesScreen extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+
+  /// The add form. It needs the course list and the student's
+  /// graduation (which decides the finished terms), so it waits for
+  /// both.
+  Widget _buildAddCard(
+    BuildContext context,
+    AuthService auth,
+    CourseCatalog? catalog,
+    MyProfileStore store,
+  ) {
+    final details = store.details;
+    if (catalog == null) {
+      return const ErrorState(
+        title: "Couldn't load the course list",
+        message: 'Please try again later.',
+        onRetry: null,
+      );
+    }
+    if (catalog.courses.isEmpty && catalog.error != null) {
+      return ErrorState(
+        title: "Couldn't load the course list",
+        message: '${catalog.error}',
+        onRetry: catalog.load,
+      );
+    }
+    if (store.error != null) {
+      return ErrorState(
+        title: "Couldn't load your details",
+        message: '${store.error}',
+        onRetry: store.retry,
+      );
+    }
+    if ((catalog.loading && catalog.courses.isEmpty) || details == null) {
+      return const LoadingList(itemCount: 1, label: 'Loading the course list');
+    }
+    return _AddCourseCard(
+      courses: catalog.courses,
+      profile: auth.profile,
+      graduated: details.graduated,
+      preselectedCode: preselectedCode,
+      onAdd: (taken) => _add(context, taken),
     );
   }
 
@@ -259,12 +300,15 @@ class MyCoursesScreen extends StatelessWidget {
 /// term and the instructor.
 class _AddCourseCard extends StatefulWidget {
   const _AddCourseCard({
+    required this.courses,
     required this.profile,
     required this.graduated,
     required this.onAdd,
     this.preselectedCode,
   });
 
+  /// The team's course list, from [CourseCatalog].
+  final List<Course> courses;
   final UserProfile? profile;
   final bool graduated;
   final String? preselectedCode;
@@ -277,11 +321,21 @@ class _AddCourseCard extends StatefulWidget {
 }
 
 class _AddCourseCardState extends State<_AddCourseCard> {
+  /// Extra search words for some courses, by course code. They only
+  /// help find a course; the course's own name is what is saved.
+  static const _courseAliases = {
+    'CS 310': ['mobile app development'],
+    'CS 201': ['intro to computing'],
+    'CS 300': ['ds', 'algorithms'],
+    'MATH 102': ['calc 2'],
+    'MATH 201': ['linear algebra', 'linalg'],
+  };
+
   late final _courseText = TextEditingController(
-    text: switch (MockData.courseByCode(widget.preselectedCode ?? '')) {
-      final course? => MyCourse.courseLabel(course),
-      null => '',
-    },
+    text: [
+      for (final c in widget.courses)
+        if (c.code == widget.preselectedCode) MyCourse.courseLabel(c),
+    ].firstOrNull,
   );
   String? _term;
   String? _instructor;
@@ -301,7 +355,7 @@ class _AddCourseCardState extends State<_AddCourseCard> {
   /// The course whose exact label was typed or picked, or null.
   Course? get _course {
     final text = _courseText.text.trim();
-    for (final c in MockData.courses) {
+    for (final c in widget.courses) {
       if (MyCourse.courseLabel(c) == text) return c;
     }
     return null;
@@ -313,14 +367,10 @@ class _AddCourseCardState extends State<_AddCourseCard> {
   Iterable<String> _suggestions(String text) {
     final taken = _takenCodes;
     return [
-      for (final c in MockData.courses)
+      for (final c in widget.courses)
         if (!taken.contains(c.code) &&
             matchesSearch(
-              [
-                c.code,
-                c.title,
-                ...?ProfileMockData.courseAliases[c.code],
-              ].join(' '),
+              [c.code, c.title, ...?_courseAliases[c.code]].join(' '),
               text,
             ))
           MyCourse.courseLabel(c),
