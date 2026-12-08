@@ -20,6 +20,7 @@ import 'models/my_review.dart';
 import 'models/profile_details.dart';
 import 'my_courses_screen.dart';
 import 'my_profile_store.dart';
+import 'profile_details_repository.dart';
 import 'review_actions.dart';
 import 'utils/search_text.dart';
 import 'widgets/my_review_card.dart';
@@ -38,11 +39,17 @@ import 'widgets/profile_widgets.dart';
 /// - "Change password" in Settings emails a password reset link.
 ///
 /// The setup answers and handle come from the auth service; contact
-/// details and graduation from [MyProfileStore]; reviews from the
-/// `ReviewRepository` (Firestore), through [MyReviewsBuilder]. A new
-/// account starts empty.
+/// details and graduation from [MyProfileStore] (Firestore
+/// `profileDetails`); reviews from the `ReviewRepository` (Firestore),
+/// through [MyReviewsBuilder]. A new account starts empty.
 class MyProfileScreen extends StatefulWidget {
   const MyProfileScreen({super.key});
+
+  /// Message when contact details or graduation were saved without a
+  /// connection.
+  static const offlineMessage =
+      'No connection. Your details are saved on this phone and will be '
+      'updated online when you are back online.';
 
   @override
   State<MyProfileScreen> createState() => _MyProfileScreenState();
@@ -60,7 +67,9 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
 
   AuthService get _auth => AuthScope.of(context);
   String get _email => _auth.email ?? '';
-  MyProfileData get _data => _store.dataFor(_email);
+
+  /// The saved details, or empty ones while they load.
+  MyProfileData get _data => _store.details ?? const MyProfileData();
 
   AccountDetails get _account => AccountDetails(
     fullName: _data.fullName,
@@ -92,22 +101,51 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
     if (mounted) await AppRoutes.restart(context);
   }
 
+  /// Editing waits for the saved details, so it never starts from
+  /// empty fields and overwrites them.
+  bool _detailsReady() {
+    if (_store.details != null) return true;
+    AppToast.show(
+      context,
+      _store.error == null
+          ? 'Your details are still loading. Please try again.'
+          : "Your details couldn't be loaded. Tap Try again first.",
+      isError: true,
+    );
+    return false;
+  }
+
+  /// Saves the details with [save] and says how it went: [done] when
+  /// saved, [MyProfileScreen.offlineMessage] when kept on the phone, or the problem.
+  Future<void> _saveDetails(Future<bool> Function() save, String done) async {
+    try {
+      final sent = await save();
+      if (!mounted) return;
+      AppToast.show(context, sent ? done : MyProfileScreen.offlineMessage);
+    } on ProfileDetailsException catch (e) {
+      if (mounted) AppToast.show(context, e.message, isError: true);
+    }
+  }
+
   /// The handle is saved by the sheet itself; the rest is saved here.
   Future<void> _editAccount() async {
+    if (!_detailsReady()) return;
     final updated = await showEditAccountSheet(context, _account);
     if (updated == null || !mounted) return;
-    _store.saveContact(
-      _email,
-      fullName: updated.fullName,
-      backupEmail: updated.backupEmail,
-      phone: updated.phone,
+    await _saveDetails(
+      () => _store.saveContact(
+        fullName: updated.fullName,
+        backupEmail: updated.backupEmail,
+        phone: updated.phone,
+      ),
+      'Account details updated successfully.',
     );
-    AppToast.show(context, 'Account details updated successfully.');
   }
 
   /// Saves the programs, terms and exchanges back to the setup answers;
   /// graduation stays in [MyProfileStore].
   Future<void> _editAcademic([AcademicExtra? focus]) async {
+    if (!_detailsReady()) return;
     final updated = await Navigator.pushNamed<AcademicDetails>(
       context,
       AppRoutes.editAcademic,
@@ -115,17 +153,23 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
     );
     if (updated == null || !mounted) return;
     final auth = _auth;
-    final email = _email;
     await auth.saveProfile(
       updated.applyTo(auth.profile ?? const UserProfile()),
     );
-    _store.saveGraduation(
-      email,
-      graduated: updated.graduated,
-      graduationYear: updated.graduationYear,
-    );
     if (!mounted) return;
-    AppToast.show(context, 'Academic information updated successfully.');
+    final data = _data;
+    if (data.graduated == updated.graduated &&
+        data.graduationYear == updated.graduationYear) {
+      AppToast.show(context, 'Academic information updated successfully.');
+      return;
+    }
+    await _saveDetails(
+      () => _store.saveGraduation(
+        graduated: updated.graduated,
+        graduationYear: updated.graduationYear,
+      ),
+      'Academic information updated successfully.',
+    );
   }
 
   Future<void> _openMyCourses() =>
@@ -202,11 +246,12 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Depend on the auth service, so a saved profile or handle rebuilds.
-    AuthScope.of(context);
+    // Depend on the auth service, so a saved profile or handle rebuilds
+    // and another account's details load.
+    final auth = AuthScope.of(context);
     return MyReviewsBuilder(
       builder: (context, reviews) => ListenableBuilder(
-        listenable: _store,
+        listenable: _store..loadFor(auth.uid),
         builder: (context, _) => Scaffold(
           body: SafeArea(
             bottom: false,
@@ -239,23 +284,34 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
     return ProfileSectionCard(
       title: 'Account & Contact Details',
       onEdit: _editAccount,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          InfoRow(label: 'Full Name', lines: [orDash(account.fullName)]),
-          InfoRow(
-            label: 'Handle',
-            lines: [account.handle.isEmpty ? '—' : '@${account.handle}'],
-          ),
-          InfoRow(
-            label: 'Institutional Email',
-            lines: [account.institutionalEmail],
-          ),
-          InfoRow(label: 'Backup Email', lines: [orDash(account.backupEmail)]),
-          InfoRow(label: 'Phone Number', lines: [orDash(account.phone)]),
-          const PrivacyNote(),
-        ],
-      ),
+      child: _store.error != null
+          ? ErrorState(
+              title: "Couldn't load your details",
+              message: '${_store.error}',
+              onRetry: _store.retry,
+            )
+          : _store.loading
+          ? const LoadingList(itemCount: 1, label: 'Loading your details')
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                InfoRow(label: 'Full Name', lines: [orDash(account.fullName)]),
+                InfoRow(
+                  label: 'Handle',
+                  lines: [account.handle.isEmpty ? '—' : '@${account.handle}'],
+                ),
+                InfoRow(
+                  label: 'Institutional Email',
+                  lines: [account.institutionalEmail],
+                ),
+                InfoRow(
+                  label: 'Backup Email',
+                  lines: [orDash(account.backupEmail)],
+                ),
+                InfoRow(label: 'Phone Number', lines: [orDash(account.phone)]),
+                const PrivacyNote(),
+              ],
+            ),
     );
   }
 
