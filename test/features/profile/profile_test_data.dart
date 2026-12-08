@@ -1,43 +1,18 @@
-import '../../core/utils/su_email.dart';
-import '../../models/review_topic.dart';
-import '../../services/fake_auth_service.dart';
-import 'models/my_review.dart';
-import 'my_profile_store.dart';
+import 'package:suggest/features/profile/models/my_review.dart';
+import 'package:suggest/features/profile/models/profile_details.dart';
+import 'package:suggest/models/review_topic.dart';
 
-/// Placeholder data used only by My Profile and Write Review in Step 2.
-///
-/// Courses, terms, majors, minors and universities come from `MockData`;
-/// the showcase account's setup answers and handle live in
-/// [FakeAuthService]. This file only adds what My Profile needs on top:
-/// the showcase student's contact details. Reviews are in Firestore;
-/// [showcaseReviews] only fills the in-memory review repository in
-/// tests.
-abstract final class ProfileMockData {
-  /// The full address of the showcase account.
-  static final showcaseEmail = SuEmail.full(FakeAuthService.showcaseAccount);
+/// The showcase account's saved data, for profile tests. The app loads
+/// it from Firestore; tests put it in the in-memory repositories.
+abstract final class ProfileTestData {
+  /// The showcase student's contact details.
+  static const showcaseDetails = MyProfileData(
+    fullName: 'Deniz Yılmaz',
+    backupEmail: 'deniz.backup@gmail.com',
+    phone: '+90 532 555 0199',
+  );
 
-  /// "Class of 2026" back to "Class of 2021".
-  static const graduationYears = [
-    '2026',
-    '2025',
-    '2024',
-    '2023',
-    '2022',
-    '2021',
-  ];
-
-  /// What My Profile starts with for [email]: empty for every account
-  /// except the showcase one.
-  static MyProfileData startingDataFor(String email) {
-    if (email != showcaseEmail) return MyProfileData();
-    return MyProfileData(
-      fullName: 'Deniz Yılmaz',
-      backupEmail: 'deniz.backup@gmail.com',
-      phone: '+90 532 555 0199',
-    );
-  }
-
-  /// The showcase student's reviews, for tests. Each one is for a course
+  /// The showcase student's reviews. Each one is for a course
   /// on their My Courses list, with the same term and instructor.
   static final showcaseReviews = [
     MyReview(

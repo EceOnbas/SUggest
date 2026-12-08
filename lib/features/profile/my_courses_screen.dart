@@ -48,7 +48,6 @@ class MyCoursesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final auth = AuthScope.of(context);
-    final email = auth.email ?? '';
     // Nullable: a screen shown without the app's providers says the
     // course list could not load instead of crashing.
     final catalog = context.watch<CourseCatalog?>();
@@ -56,7 +55,7 @@ class MyCoursesScreen extends StatelessWidget {
       builder: (context, reviews) => ListenableBuilder(
         listenable: MyProfileStore.instance,
         builder: (context, _) {
-          final store = MyProfileStore.instance;
+          final store = MyProfileStore.instance..loadFor(auth.uid);
           final courses = MyCourse.allOf(auth.profile);
           final reviewed = {
             for (final r in reviews.list ?? const <MyReview>[]) r.courseCode: r,
@@ -91,12 +90,7 @@ class MyCoursesScreen extends StatelessWidget {
                       style: AppTextStyles.helper,
                     ),
                     const SizedBox(height: AppSpacing.lg),
-                    _buildAddCard(
-                      context,
-                      auth,
-                      catalog,
-                      graduated: store.dataFor(email).graduated,
-                    ),
+                    _buildAddCard(context, auth, catalog, store),
                     const SizedBox(height: 28),
                     Semantics(
                       header: true,
@@ -142,13 +136,16 @@ class MyCoursesScreen extends StatelessWidget {
     );
   }
 
-  /// The add form. It waits for the course list.
+  /// The add form. It needs the course list and the student's
+  /// graduation (which decides the finished terms), so it waits for
+  /// both.
   Widget _buildAddCard(
     BuildContext context,
     AuthService auth,
-    CourseCatalog? catalog, {
-    required bool graduated,
-  }) {
+    CourseCatalog? catalog,
+    MyProfileStore store,
+  ) {
+    final details = store.details;
     if (catalog == null) {
       return const ErrorState(
         title: "Couldn't load the course list",
@@ -163,13 +160,20 @@ class MyCoursesScreen extends StatelessWidget {
         onRetry: catalog.load,
       );
     }
-    if (catalog.loading && catalog.courses.isEmpty) {
+    if (store.error != null) {
+      return ErrorState(
+        title: "Couldn't load your details",
+        message: '${store.error}',
+        onRetry: store.retry,
+      );
+    }
+    if ((catalog.loading && catalog.courses.isEmpty) || details == null) {
       return const LoadingList(itemCount: 1, label: 'Loading the course list');
     }
     return _AddCourseCard(
       courses: catalog.courses,
       profile: auth.profile,
-      graduated: graduated,
+      graduated: details.graduated,
       preselectedCode: preselectedCode,
       onAdd: (taken) => _add(context, taken),
     );
