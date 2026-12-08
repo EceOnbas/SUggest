@@ -6,6 +6,7 @@ import 'package:suggest/core/routes/app_routes.dart';
 import 'package:suggest/core/theme/app_theme.dart';
 import 'package:suggest/core/widgets/app_card.dart';
 import 'package:suggest/core/widgets/app_text_field.dart';
+import 'package:suggest/features/home/catalog_repository.dart';
 import 'package:suggest/features/profile/my_profile_screen.dart';
 import 'package:suggest/features/profile/models/my_review.dart';
 import 'package:suggest/features/profile/my_profile_store.dart';
@@ -15,6 +16,7 @@ import 'package:suggest/features/profile/widgets/rating_row.dart';
 import 'package:suggest/models/review_topic.dart';
 import 'package:suggest/models/user_profile.dart';
 import 'package:suggest/services/auth_service.dart';
+import 'package:suggest/services/course_catalog.dart';
 import 'package:suggest/services/fake_auth_service.dart';
 import 'package:suggest/services/review_repository.dart';
 
@@ -35,7 +37,8 @@ Future<List<MyReview>> savedReviews(
 /// [showcase] false it is the empty demo account. [profile] replaces the
 /// profile setup answers; for the empty account, null means setup was
 /// never finished. [reviews] replaces the in-memory review repository,
-/// for example with one that fails.
+/// for example with one that fails; [catalog] replaces the instant
+/// course list.
 Future<FakeAuthService> openProfile(
   WidgetTester tester, {
   Size size = const Size(390, 844),
@@ -43,6 +46,7 @@ Future<FakeAuthService> openProfile(
   bool showcase = true,
   UserProfile? profile,
   FakeReviewRepository? reviews,
+  CatalogRepository catalog = const MockCatalogRepository(delay: Duration.zero),
 }) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
@@ -78,8 +82,13 @@ Future<FakeAuthService> openProfile(
   await tester.pumpWidget(
     AuthScope(
       service: auth,
-      child: Provider<ReviewRepository>.value(
-        value: testReviews,
+      child: MultiProvider(
+        providers: [
+          Provider<ReviewRepository>.value(value: testReviews),
+          ChangeNotifierProvider<CourseCatalog>(
+            create: (_) => CourseCatalog(repository: catalog)..load(),
+          ),
+        ],
         child: MaterialApp(
           theme: AppTheme.light,
           home: const MyProfileScreen(),

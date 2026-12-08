@@ -175,8 +175,9 @@ void main() {
       final terms = [for (final c in courses) c.term];
       final sorted = [...terms]..sort((a, b) => compareTerms(b, a));
       expect(terms, sorted);
+      final catalog = {for (final c in MockData.courses) c.code: c.title};
       for (final c in courses) {
-        expect(c.course, isNotNull, reason: '${c.code} is in MockData');
+        expect(catalog[c.code], c.title, reason: '${c.code} is in MockData');
       }
     });
 
