@@ -40,9 +40,11 @@ abstract final class ProgramMockData {
       _routes[programName] ?? _defaultRoute;
 
   /// The posts every program page starts with.
-  static const posts = <ProgramPost>[
+  static final posts = <ProgramPost>[
     ProgramPost(
       id: 'p1',
+      uid: '',
+      posted: DateTime(2026, 10, 14),
       programName: 'Computer Science and Engineering',
       topic: 'Course order',
       term: 'Fall 2026',
@@ -53,6 +55,8 @@ abstract final class ProgramMockData {
     ),
     ProgramPost(
       id: 'p2',
+      uid: '',
+      posted: DateTime(2026, 10, 2),
       programName: 'Computer Science and Engineering',
       topic: 'Question',
       term: 'Fall 2026',
@@ -63,6 +67,8 @@ abstract final class ProgramMockData {
     ),
     ProgramPost(
       id: 'p3',
+      uid: '',
+      posted: DateTime(2026, 4, 20),
       programName: 'Mathematics',
       topic: 'Advice',
       term: 'Spring 2026',
@@ -73,6 +79,8 @@ abstract final class ProgramMockData {
     ),
     ProgramPost(
       id: 'p4',
+      uid: '',
+      posted: DateTime(2026, 3, 9),
       programName: 'Business Analytics',
       topic: 'Experience',
       term: 'Spring 2026',
