@@ -29,10 +29,13 @@ class ProgramPostStore extends ChangeNotifier {
     required String topic,
     required String text,
     required String term,
+    required String uid,
     String? authorHandle,
   }) {
     final post = ProgramPost(
       id: 'p${_nextId++}',
+      uid: uid,
+      posted: DateTime.now(),
       programName: programName,
       topic: topic,
       text: text,
