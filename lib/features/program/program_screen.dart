@@ -56,6 +56,7 @@ class _ProgramScreenState extends State<ProgramScreen> {
       topic: draft.topic,
       text: draft.text,
       term: MockData.currentTerm,
+      uid: AuthScope.of(context).uid ?? '',
       authorHandle: AuthScope.of(context).handle,
     );
     setState(() => _tab = ProgramScreen.postsTab);
@@ -174,10 +175,7 @@ class _RouteCourse extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Text(
-                course?.fullName ?? code,
-                style: AppTextStyles.body,
-              ),
+              child: Text(course?.fullName ?? code, style: AppTextStyles.body),
             ),
             const SizedBox(width: AppSpacing.sm),
             const Icon(Icons.chevron_right, color: AppColors.muted),
