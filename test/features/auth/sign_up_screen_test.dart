@@ -160,6 +160,16 @@ void main() {
     expect(_button(tester).enabled, isFalse);
   });
 
+  testWidgets('capital letters in the handle turn lower case at once', (
+    tester,
+  ) async {
+    await _open(tester);
+    await tester.enterText(_handleField, 'BEREN_Su');
+    await tester.pump();
+    expect(find.text('beren_su'), findsOneWidget);
+    expect(find.text('BEREN_Su'), findsNothing);
+  });
+
   testWidgets('a taken handle asks for another one', (tester) async {
     await _open(tester);
     await _fill(tester, handle: FakeAuthService.takenHandles.first);

@@ -5,6 +5,7 @@ import '../../core/routes/app_routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_text_styles.dart';
+import '../../core/utils/lowercase_input_formatter.dart';
 import '../../core/utils/password_rules.dart';
 import '../../core/utils/su_email.dart';
 import '../../core/widgets/app_bottom_sheet.dart';
@@ -224,6 +225,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       focusNode: _handleFocus,
                       hintText: 'e.g. tulip_heron42',
                       autocorrect: false,
+                      // Handles are saved in lower case, so show them that
+                      // way while typing.
+                      inputFormatters: const [LowercaseInputFormatter()],
                       textInputAction: TextInputAction.next,
                       helperText:
                           'Shown on your reviews instead of your name. '
