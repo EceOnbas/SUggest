@@ -73,8 +73,12 @@ class _CheckInboxScreenState extends State<CheckInboxScreen>
   }
 
   Future<void> _resend() async {
-    await AuthScope.of(context).resendVerificationEmail();
-    if (mounted) AppToast.show(context, 'Verification email sent.');
+    try {
+      await AuthScope.of(context).resendVerificationEmail();
+      if (mounted) AppToast.show(context, 'Verification email sent.');
+    } on AuthException catch (e) {
+      if (mounted) AppToast.show(context, e.message, isError: true);
+    }
   }
 
   /// Signs out of the half-made account and opens Create account again.

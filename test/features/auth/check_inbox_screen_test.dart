@@ -5,7 +5,17 @@ import 'package:suggest/app.dart';
 import 'package:suggest/features/auth/check_inbox_screen.dart';
 import 'package:suggest/features/auth/sign_up_screen.dart';
 import 'package:suggest/features/profile_setup/profile_intro_screen.dart';
+import 'package:suggest/services/auth_service.dart';
 import 'package:suggest/services/fake_auth_service.dart';
+
+/// A fake whose Resend fails as if Firebase said "too many requests".
+class _BusyAuth extends FakeAuthService {
+  _BusyAuth() : super(delay: Duration.zero);
+
+  @override
+  Future<void> resendVerificationEmail() async =>
+      throw const AuthException(AuthError.tooManyRequests);
+}
 
 Future<FakeAuthService> _open(
   WidgetTester tester, {
@@ -69,6 +79,26 @@ void main() {
     expect(find.text('Resend email in 1:00'), findsOneWidget);
     expect(find.text('Verification email sent.'), findsOneWidget);
     // Let the toast finish so no timer is left running.
+    await tester.pump(const Duration(seconds: 61));
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a failed Resend shows why instead of crashing', (tester) async {
+    tester.view.physicalSize = const Size(390, 844) * 3;
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final auth = _BusyAuth();
+    await auth.createAccount(localPart: 'new.student', password: 'abcdefg1');
+    await tester.pumpWidget(SUggestApp(auth: auth));
+    await tester.pump();
+
+    await tester.pump(const Duration(seconds: 60));
+    await tester.ensureVisible(find.text('Resend email'));
+    await tester.tap(find.text('Resend email'));
+    await tester.pump();
+    expect(find.text(AuthError.tooManyRequests.message), findsOneWidget);
+    expect(find.text('Verification email sent.'), findsNothing);
+    expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 61));
     await tester.pump(const Duration(seconds: 1));
   });

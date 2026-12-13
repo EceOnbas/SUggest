@@ -53,6 +53,14 @@ class FirebaseAuthService extends AuthService {
   DocumentReference<Map<String, dynamic>> _userDoc(String uid) =>
       _firestore.collection('users').doc(uid);
 
+  /// `handles/{handle}` holds the owner's `uid`. A document id can exist
+  /// only once, so two students can never get the same handle.
+  DocumentReference<Map<String, dynamic>> _handleDoc(String handle) =>
+      _firestore.collection('handles').doc(handle);
+
+  /// How many made-up handles to try before giving up.
+  static const _handleAttempts = 5;
+
   @override
   AuthStatus get status {
     if (!_sessionKnown) return AuthStatus.loading;
@@ -130,13 +138,71 @@ class FirebaseAuthService extends AuthService {
     // authStateChanges reports the user and loads the profile.
   }
 
+  /// Creates the Firebase user, then claims the handle and writes
+  /// `users/{uid}` in one transaction, then sends the verification email.
+  ///
+  /// The handle can only be checked once signed in (the rules allow
+  /// reading `handles` only then). If the handle is taken or the write
+  /// fails, the new Firebase user is deleted again, so the student can
+  /// simply try again with another handle.
   @override
   Future<void> createAccount({
     required String localPart,
     required String password,
     String? handle,
-  }) {
-    throw UnimplementedError();
+  }) async {
+    final email = SuEmail.full(localPart);
+    final User user;
+    try {
+      final credential = await _auth.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      user = credential.user!;
+    } on FirebaseAuthException catch (e) {
+      throw AuthException(authErrorFor(e.code));
+    }
+
+    try {
+      await _createUserDocs(user, email, HandleRules.clean(handle ?? ''));
+    } catch (e) {
+      // Undo the half-made account; the screen shows why it failed.
+      await user.delete().catchError((_) {});
+      if (e is AuthException) rethrow;
+      if (e is FirebaseException) throw AuthException(authErrorFor(e.code));
+      throw const AuthException(AuthError.unknown);
+    }
+
+    // The account exists now. If the email can't be sent, Check your
+    // inbox has a Resend button, so this does not fail the sign-up.
+    try {
+      await user.sendEmailVerification();
+    } on FirebaseException {
+      // Resend on the next screen.
+    }
+  }
+
+  /// Claims [chosen] (or a made-up handle when it is empty) and writes
+  /// the new `users/{uid}`, both or neither.
+  Future<void> _createUserDocs(User user, String email, String chosen) async {
+    final attempts = chosen.isEmpty ? _handleAttempts : 1;
+    for (var i = 0; i < attempts; i++) {
+      final handle = chosen.isEmpty ? HandleRules.generate() : chosen;
+      final claimed = await _firestore.runTransaction((transaction) async {
+        final handleDoc = _handleDoc(handle);
+        if ((await transaction.get(handleDoc)).exists) return false;
+        transaction
+          ..set(handleDoc, {'uid': user.uid})
+          ..set(_userDoc(user.uid), {
+            'email': email,
+            'handle': handle,
+            'setupDone': false,
+          });
+        return true;
+      });
+      if (claimed) return;
+    }
+    throw const AuthException(AuthError.handleInUse);
   }
 
   @override
@@ -145,13 +211,32 @@ class FirebaseAuthService extends AuthService {
   }
 
   @override
-  Future<void> resendVerificationEmail() {
-    throw UnimplementedError();
+  Future<void> resendVerificationEmail() async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+    try {
+      await user.sendEmailVerification();
+    } on FirebaseAuthException catch (e) {
+      throw AuthException(authErrorFor(e.code));
+    }
   }
 
+  /// Asks Firebase again whether the link was tapped. Firebase does not
+  /// report this by itself, so the user is reloaded and the status is
+  /// worked out again.
   @override
-  Future<bool> checkEmailVerified() {
-    throw UnimplementedError();
+  Future<bool> checkEmailVerified() async {
+    final user = _auth.currentUser;
+    if (user == null) return false;
+    try {
+      await user.reload();
+    } on FirebaseAuthException catch (e) {
+      throw AuthException(authErrorFor(e.code));
+    }
+    _user = _auth.currentUser;
+    final verified = _user?.emailVerified ?? false;
+    if (verified) _notify();
+    return verified;
   }
 
   @override
