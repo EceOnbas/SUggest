@@ -25,7 +25,7 @@ import 'widgets/sprig_header.dart';
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
 
-  static const emailTakenMessage = 'This email already has an account.';
+  static final emailTakenMessage = AuthError.emailInUse.message;
   static const badEmailMessage =
       'Use letters, numbers and dots, like name.surname.';
   static const mismatchMessage = "Passwords don't match.";
@@ -149,11 +149,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
       } else if (e.error == AuthError.handleInUse) {
         setState(() => _handleTakenError = HandleRules.takenMessage);
       } else {
-        AppToast.show(
-          context,
-          'No connection. Check your internet and try again.',
-          isError: true,
-        );
+        AppToast.show(context, e.message, isError: true);
       }
     } finally {
       if (mounted) setState(() => _loading = false);

@@ -63,13 +63,9 @@ class _CheckInboxScreenState extends State<CheckInboxScreen>
       } else if (showError) {
         setState(() => _notVerified = true);
       }
-    } on AuthException {
+    } on AuthException catch (e) {
       if (mounted && showError) {
-        AppToast.show(
-          context,
-          'No connection. Check your internet and try again.',
-          isError: true,
-        );
+        AppToast.show(context, e.message, isError: true);
       }
     } finally {
       if (mounted) setState(() => _checking = false);

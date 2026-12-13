@@ -50,13 +50,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         AppRoutes.resetLinkSent,
         arguments: SuEmail.full(_email.text),
       );
-    } on AuthException {
+    } on AuthException catch (e) {
       if (mounted) {
-        AppToast.show(
-          context,
-          'No connection. Check your internet and try again.',
-          isError: true,
-        );
+        AppToast.show(context, e.message, isError: true);
       }
     } finally {
       if (mounted) setState(() => _loading = false);

@@ -50,13 +50,9 @@ class _ProfileSetupFlowState extends State<ProfileSetupFlow> {
     try {
       await AuthScope.of(context).saveProfile(profile);
       if (mounted) await AppRoutes.restart(context);
-    } on AuthException {
+    } on AuthException catch (e) {
       if (mounted) {
-        AppToast.show(
-          context,
-          'No connection. Check your internet and try again.',
-          isError: true,
-        );
+        AppToast.show(context, e.message, isError: true);
       }
     } finally {
       if (mounted) setState(() => _saving = false);
