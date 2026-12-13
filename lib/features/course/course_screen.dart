@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/routes/app_routes.dart';
 import '../../core/theme/app_colors.dart';
@@ -12,6 +13,7 @@ import '../../core/widgets/state_views.dart';
 import '../../data/course_repository.dart';
 import '../../models/course.dart';
 import '../../models/review.dart';
+import '../../services/course_catalog.dart';
 import 'overview_tab.dart';
 import 'review_filter.dart';
 import 'reviews_tab.dart';
@@ -21,6 +23,9 @@ import 'widgets/course_tab_bar.dart';
 
 /// The course page: a header with the course's sakura branch, then the
 /// Overview, Sections and Reviews tabs.
+///
+/// The course comes from the shared [CourseCatalog], so the page shows
+/// the same data as Home and Search and needs no load of its own.
 ///
 /// Open it with
 /// `Navigator.pushNamed(context, AppRoutes.course, arguments: 'CS 310')`.
@@ -33,8 +38,7 @@ class CourseScreen extends StatefulWidget {
 
   final String courseCode;
 
-  /// Where the course comes from: placeholder data in Step 2, Firebase in
-  /// Step 3.
+  /// Where the reviews come from.
   final CourseRepository repository;
 
   @override
@@ -42,7 +46,6 @@ class CourseScreen extends StatefulWidget {
 }
 
 class _CourseScreenState extends State<CourseScreen> {
-  late Future<Course> _course;
   late Future<List<Review>> _reviews;
   CourseTab _tab = CourseTab.overview;
   ReviewFilter _filter = const ReviewFilter();
@@ -54,11 +57,6 @@ class _CourseScreenState extends State<CourseScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
-  }
-
-  void _load() {
-    _course = widget.repository.fetchCourse(widget.courseCode);
     _loadReviews();
   }
 
@@ -76,36 +74,27 @@ class _CourseScreenState extends State<CourseScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<Course>(
-      future: _course,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const _MessagePage(
-            child: LoadingList(label: 'Loading course'),
-          );
-        }
-        if (snapshot.error is CourseNotFoundException) {
-          return _MessagePage(
-            child: EmptyState(
-              icon: Icons.search_off_rounded,
-              title: 'Course not found',
-              message: '${widget.courseCode} is not in the catalog.',
-            ),
-          );
-        }
-        if (snapshot.hasError) {
-          return _MessagePage(
-            child: ErrorState(onRetry: () => setState(_load)),
-          );
-        }
-        final course = snapshot.requireData;
-        // The reviews load on their own, so the page does not wait for
-        // them.
-        return FutureBuilder<List<Review>>(
-          future: _reviews,
-          builder: (context, reviews) => _buildPage(context, course, reviews),
-        );
-      },
+    final catalog = context.watch<CourseCatalog>();
+    final course = catalog.byCode(widget.courseCode);
+    if (course == null) {
+      if (catalog.loading) {
+        return const _MessagePage(child: LoadingList(label: 'Loading course'));
+      }
+      if (catalog.error != null) {
+        return _MessagePage(child: ErrorState(onRetry: catalog.load));
+      }
+      return _MessagePage(
+        child: EmptyState(
+          icon: Icons.search_off_rounded,
+          title: 'Course not found',
+          message: '${widget.courseCode} is not in the catalog.',
+        ),
+      );
+    }
+    // The reviews load on their own, so the page does not wait for them.
+    return FutureBuilder<List<Review>>(
+      future: _reviews,
+      builder: (context, reviews) => _buildPage(context, course, reviews),
     );
   }
 
