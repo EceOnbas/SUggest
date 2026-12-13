@@ -61,6 +61,11 @@ class FirebaseAuthService extends AuthService {
   /// How many made-up handles to try before giving up.
   static const _handleAttempts = 5;
 
+  /// How long a profile save waits for the server. Offline, Firestore
+  /// keeps the change on the phone and sends it later; the screens
+  /// already show it, so the app goes on instead of waiting.
+  static const _offlineWait = Duration(seconds: 10);
+
   @override
   AuthStatus get status {
     if (!_sessionKnown) return AuthStatus.loading;
@@ -205,9 +210,31 @@ class FirebaseAuthService extends AuthService {
     throw const AuthException(AuthError.handleInUse);
   }
 
+  /// Moves the student to a new handle in one transaction: the new
+  /// `handles` document is created, the old one deleted and `users/{uid}`
+  /// updated, all or nothing.
   @override
-  Future<void> changeHandle(String handle) {
-    throw UnimplementedError();
+  Future<void> changeHandle(String handle) async {
+    final uid = _user?.uid;
+    if (uid == null) return;
+    final chosen = HandleRules.clean(handle);
+    final old = _handle;
+    if (chosen == old) return;
+    try {
+      await _firestore.runTransaction((transaction) async {
+        final newDoc = _handleDoc(chosen);
+        final existing = await transaction.get(newDoc);
+        if (existing.exists && existing.data()?['uid'] != uid) {
+          throw const AuthException(AuthError.handleInUse);
+        }
+        transaction
+          ..set(newDoc, {'uid': uid})
+          ..set(_userDoc(uid), {'handle': chosen}, SetOptions(merge: true));
+        if (old != null) transaction.delete(_handleDoc(old));
+      });
+    } on FirebaseException catch (e) {
+      throw AuthException(authErrorFor(e.code));
+    }
   }
 
   @override
@@ -239,14 +266,35 @@ class FirebaseAuthService extends AuthService {
     return verified;
   }
 
+  /// Firebase emails a reset link. "No such account" is not reported, so
+  /// the screen never reveals which emails have an account.
   @override
-  Future<void> sendPasswordReset({required String localPart}) {
-    throw UnimplementedError();
+  Future<void> sendPasswordReset({required String localPart}) async {
+    try {
+      await _auth.sendPasswordResetEmail(email: SuEmail.full(localPart));
+    } on FirebaseAuthException catch (e) {
+      final error = authErrorFor(e.code);
+      if (error == AuthError.wrongCredentials) return;
+      throw AuthException(error);
+    }
   }
 
+  /// Writes the profile into `users/{uid}` and marks setup as done.
+  /// `merge` keeps `email` and `handle`. The document listener then
+  /// updates [profile] and [status], so every screen shows the change.
   @override
-  Future<void> saveProfile(UserProfile profile) {
-    throw UnimplementedError();
+  Future<void> saveProfile(UserProfile profile) async {
+    final uid = _user?.uid;
+    if (uid == null) return;
+    try {
+      await _userDoc(uid)
+          .set({...profile.toMap(), 'setupDone': true}, SetOptions(merge: true))
+          .timeout(_offlineWait);
+    } on TimeoutException {
+      // Saved on the phone; Firestore sends it once online.
+    } on FirebaseException catch (e) {
+      throw AuthException(authErrorFor(e.code));
+    }
   }
 
   @override
