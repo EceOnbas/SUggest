@@ -66,6 +66,11 @@ class _PasswordFieldState extends State<PasswordField> {
       ],
       onChanged: widget.onChanged,
       onSubmitted: widget.onSubmitted,
+      // Less space on the right, so the eye sits near the edge like the
+      // ending of the SU email field.
+      boxPadding: widget.showToggle
+          ? const EdgeInsets.only(left: 18, right: 6)
+          : const EdgeInsets.symmetric(horizontal: 18),
       suffix: widget.showToggle
           ? IconButton(
               // The eye shows what a tap does: an open eye reveals the
