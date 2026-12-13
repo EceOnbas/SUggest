@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 
 import 'app.dart';
 import 'firebase_options.dart';
-import 'services/fake_auth_service.dart';
+import 'services/firebase_auth_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  runApp(SUggestApp(auth: FakeAuthService()));
+  runApp(SUggestApp(auth: FirebaseAuthService()));
 }
