@@ -80,11 +80,11 @@ class _PasswordFieldState extends State<PasswordField> {
               onPressed: () => setState(() => _shown = !_shown),
               icon: const Icon(
                 Icons.visibility_outlined,
-                color: AppColors.inputBorder,
+                color: AppColors.muted,
               ),
               selectedIcon: const Icon(
                 Icons.visibility_off_outlined,
-                color: AppColors.inputBorder,
+                color: AppColors.muted,
               ),
             )
           : null,
