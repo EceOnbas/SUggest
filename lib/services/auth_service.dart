@@ -8,6 +8,11 @@ import '../models/user_profile.dart';
 /// Where the signed-in user is in the sign-in flow. The app picks the
 /// first screen from this (design: "Which screen opens first").
 enum AuthStatus {
+  /// The app has just opened and is still finding out whether someone is
+  /// signed in (Firebase restores the session in the background): show a
+  /// spinner, so Welcome doesn't flash before Home.
+  loading,
+
   /// No one is signed in: open Welcome.
   signedOut,
 
@@ -34,13 +39,36 @@ enum AuthError {
   /// Create account or change handle with a handle someone else has.
   handleInUse,
 
+  /// Create account with a password the server finds too weak.
+  weakPassword,
+
+  /// Too many attempts in a short time; the server blocks for a while.
+  tooManyRequests,
+
   /// No internet.
   network,
+
+  /// Anything else that went wrong on the server.
+  unknown;
+
+  /// The message a screen shows for this error.
+  String get message => switch (this) {
+    wrongCredentials => "That email and password don't match. Forgot password?",
+    emailInUse => 'This email already has an account.',
+    handleInUse => HandleRules.takenMessage,
+    weakPassword => 'This password is too weak. Choose a stronger one.',
+    tooManyRequests => 'Too many attempts. Wait a few minutes and try again.',
+    network => 'No connection. Check your internet and try again.',
+    unknown => 'Something went wrong. Please try again.',
+  };
 }
 
 class AuthException implements Exception {
   const AuthException(this.error);
   final AuthError error;
+
+  /// The message a screen shows for this failure.
+  String get message => error.message;
 
   @override
   String toString() => 'AuthException($error)';

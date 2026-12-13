@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_colors.dart';
 import '../../services/auth_service.dart';
 import '../profile_setup/profile_setup_flow.dart';
 import '../shell/main_shell.dart';
@@ -10,6 +11,7 @@ import 'welcome_screen.dart';
 ///
 /// | Session                        | First screen     |
 /// |--------------------------------|------------------|
+/// | Still being restored           | Spinner          |
 /// | Not signed in                  | Welcome          |
 /// | Signed in, email not verified  | Check your inbox |
 /// | Verified, no profile yet       | Profile intro    |
@@ -23,10 +25,28 @@ class AuthGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return switch (AuthScope.of(context).status) {
+      AuthStatus.loading => const _RestoringSession(),
       AuthStatus.signedOut => const WelcomeScreen(),
       AuthStatus.unverified => const CheckInboxScreen(),
       AuthStatus.needsProfile => const ProfileSetupFlow(),
       AuthStatus.ready => const MainShell(),
     };
+  }
+}
+
+/// Shown for the moment it takes to restore a saved session on launch.
+class _RestoringSession extends StatelessWidget {
+  const _RestoringSession();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: Center(
+        child: CircularProgressIndicator(
+          color: AppColors.primary,
+          semanticsLabel: 'Loading',
+        ),
+      ),
+    );
   }
 }
