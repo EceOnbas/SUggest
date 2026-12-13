@@ -21,9 +21,7 @@ import 'widgets/sprig_header.dart';
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
-  static const wrongCredentialsMessage =
-      "That email and password don't match. Try again, or reset your "
-      'password.';
+  static final wrongCredentialsMessage = AuthError.wrongCredentials.message;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -70,11 +68,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (e.error == AuthError.wrongCredentials) {
         setState(() => _passwordError = LoginScreen.wrongCredentialsMessage);
       } else {
-        AppToast.show(
-          context,
-          'No connection. Check your internet and try again.',
-          isError: true,
-        );
+        AppToast.show(context, e.message, isError: true);
       }
     } finally {
       if (mounted) setState(() => _loading = false);

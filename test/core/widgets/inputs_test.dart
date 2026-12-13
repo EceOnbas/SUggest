@@ -115,22 +115,23 @@ void main() {
   });
 
   group('PasswordField', () {
-    testWidgets('Show / Hide toggles the text', (tester) async {
+    testWidgets('the eye button shows and hides the text', (tester) async {
       await tester.pumpWidget(_host(const PasswordField()));
       bool hidden() =>
           tester.widget<TextField>(find.byType(TextField)).obscureText;
       expect(hidden(), isTrue);
-      await tester.tap(find.text('Show'));
+      await tester.tap(find.byTooltip('Show password'));
       await tester.pump();
       expect(hidden(), isFalse);
-      await tester.tap(find.text('Hide'));
+      expect(find.byIcon(Icons.visibility_off_outlined), findsOneWidget);
+      await tester.tap(find.byTooltip('Hide password'));
       await tester.pump();
       expect(hidden(), isTrue);
     });
 
     testWidgets('has no toggle when showToggle is false', (tester) async {
       await tester.pumpWidget(_host(const PasswordField(showToggle: false)));
-      expect(find.text('Show'), findsNothing);
+      expect(find.byTooltip('Show password'), findsNothing);
     });
   });
 
