@@ -9,15 +9,21 @@ import 'package:suggest/features/shell/main_shell.dart';
 import 'package:suggest/services/auth_service.dart';
 import 'package:suggest/services/course_catalog.dart';
 import 'package:suggest/services/fake_auth_service.dart';
+import 'package:suggest/services/review_repository.dart';
 
-/// The app's routes with the services they need: the session and, like
-/// in the real app, the shared course catalog.
+/// The app's routes with the services they need, like in the real app:
+/// the session, the course catalog and the reviews.
 Widget _app() => AuthScope(
   service: FakeAuthService(delay: Duration.zero),
-  child: ChangeNotifierProvider<CourseCatalog>(
-    create: (_) => CourseCatalog(
-      repository: const MockCatalogRepository(delay: Duration.zero),
-    )..load(),
+  child: MultiProvider(
+    providers: [
+      ChangeNotifierProvider<CourseCatalog>(
+        create: (_) => CourseCatalog(
+          repository: const MockCatalogRepository(delay: Duration.zero),
+        )..load(),
+      ),
+      Provider<ReviewRepository>(create: (_) => FakeReviewRepository()),
+    ],
     child: MaterialApp(
       theme: AppTheme.light,
       initialRoute: AppRoutes.home,
