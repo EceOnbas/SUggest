@@ -53,9 +53,7 @@ enum AuthError {
 
   /// The message a screen shows for this error.
   String get message => switch (this) {
-    wrongCredentials =>
-      "That email and password don't match. Try again, or reset your "
-          'password.',
+    wrongCredentials => "That email and password don't match. Forgot password?",
     emailInUse => 'This email already has an account.',
     handleInUse => HandleRules.takenMessage,
     weakPassword => 'This password is too weak. Choose a stronger one.',
