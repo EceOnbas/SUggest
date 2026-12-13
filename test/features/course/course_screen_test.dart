@@ -1,31 +1,41 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 
 import 'package:suggest/core/art/sakura_branch.dart';
 import 'package:suggest/core/routes/app_routes.dart';
 import 'package:suggest/core/theme/app_theme.dart';
 import 'package:suggest/core/widgets/app_chip.dart';
 import 'package:suggest/data/course_repository.dart';
+import 'package:suggest/data/mock_data.dart';
 import 'package:suggest/features/course/course_screen.dart';
+import 'package:suggest/features/home/catalog_repository.dart';
 import 'package:suggest/models/course.dart';
 import 'package:suggest/models/review.dart';
+import 'package:suggest/services/course_catalog.dart';
 
 const _repo = MockCourseRepository(delay: Duration.zero);
 
-/// A repository whose first call fails, like a dropped connection.
-class _FlakyRepository implements CourseRepository {
+/// Serves the placeholder courses at once. Its first [failures] loads
+/// fail, like a dropped connection.
+class _TestCatalog implements CatalogRepository {
+  _TestCatalog({this.failures = 0});
+
+  int failures;
   int calls = 0;
 
   @override
-  Future<Course> fetchCourse(String code) {
+  Future<List<Course>> fetchCourses() async {
     calls++;
-    if (calls == 1) return Future.error(Exception('offline'));
-    return _repo.fetchCourse(code);
+    if (failures > 0) {
+      failures--;
+      throw Exception('offline');
+    }
+    return MockData.courses;
   }
 
   @override
-  Future<List<Review>> fetchReviews(String courseCode) =>
-      _repo.fetchReviews(courseCode);
+  Future<List<Review>> fetchLatestReviews() async => const [];
 }
 
 /// Opens the course page on a phone of the given size.
@@ -35,20 +45,26 @@ Future<void> openCourse(
   Size size = const Size(390, 844),
   double textScale = 1,
   CourseRepository repository = _repo,
+  CatalogRepository? catalog,
 }) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
+  final courses = CourseCatalog(repository: catalog ?? _TestCatalog())..load();
+  addTearDown(courses.dispose);
   await tester.pumpWidget(
-    MaterialApp(
-      theme: AppTheme.light,
-      onGenerateRoute: AppRoutes.onGenerateRoute,
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(textScaler: TextScaler.linear(textScale)),
-        child: child!,
+    ChangeNotifierProvider<CourseCatalog>.value(
+      value: courses,
+      child: MaterialApp(
+        theme: AppTheme.light,
+        onGenerateRoute: AppRoutes.onGenerateRoute,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: CourseScreen(courseCode: code, repository: repository),
       ),
-      home: CourseScreen(courseCode: code, repository: repository),
     ),
   );
   await tester.pumpAndSettle();
@@ -134,12 +150,12 @@ void main() {
   });
 
   testWidgets('a failed load can be tried again', (tester) async {
-    final repository = _FlakyRepository();
-    await openCourse(tester, repository: repository);
+    final catalog = _TestCatalog(failures: 1);
+    await openCourse(tester, catalog: catalog);
     expect(find.text("Couldn't load this"), findsOneWidget);
     await tapText(tester, 'Try again');
     expect(find.text('Mobile Application Development'), findsOneWidget);
-    expect(repository.calls, 2);
+    expect(catalog.calls, 2);
   });
 
   testWidgets('the tab bar stays on screen while the page scrolls', (
