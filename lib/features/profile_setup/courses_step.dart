@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
@@ -6,12 +7,18 @@ import '../../core/theme/app_text_styles.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_dropdown_field.dart';
 import '../../core/widgets/confirm_dialog.dart';
+import '../../core/widgets/state_views.dart';
 import '../../data/mock_data.dart';
+import '../../models/course.dart';
 import '../../models/user_profile.dart';
+import '../../services/course_catalog.dart';
 import '../profile/models/my_course.dart';
 import 'widgets/setup_step_scaffold.dart';
 
 /// Step 3: the courses the student has finished.
+///
+/// The course list comes from the shared [CourseCatalog]. While it
+/// loads the form shows a skeleton, and if it fails, "Try again".
 ///
 /// The form needs a course, a term and an instructor; pressing Add
 /// course with a gap shows the error under that field. Added courses
@@ -112,7 +119,7 @@ class _CoursesStepState extends State<CoursesStep> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppCard(child: _buildForm()),
+          AppCard(child: _buildCatalogForm(context)),
           const SizedBox(height: AppSpacing.xl),
           Semantics(
             header: true,
@@ -138,7 +145,29 @@ class _CoursesStepState extends State<CoursesStep> {
     );
   }
 
-  Widget _buildForm() {
+  /// The form, or the catalog's loading or error state in its place.
+  Widget _buildCatalogForm(BuildContext context) {
+    final catalog = context.watch<CourseCatalog>();
+    if (catalog.courses.isEmpty) {
+      if (catalog.error != null) {
+        return ErrorState(
+          title: "Couldn't load the courses",
+          onRetry: catalog.load,
+        );
+      }
+      if (catalog.loading) {
+        return const LoadingList(itemCount: 1, label: 'Loading courses');
+      }
+      return const EmptyState(
+        icon: Icons.menu_book_outlined,
+        title: 'No courses yet',
+        message: 'The course list is empty. You can add courses later.',
+      );
+    }
+    return _buildForm(catalog.courses);
+  }
+
+  Widget _buildForm(List<Course> courses) {
     return Form(
       key: _formKey,
       autovalidateMode: _triedToAdd
@@ -150,7 +179,7 @@ class _CoursesStepState extends State<CoursesStep> {
           AppDropdownFormField<String>(
             label: 'Course',
             hintText: 'Choose a course',
-            items: [for (final c in MockData.courses) c.fullName],
+            items: [for (final c in courses) c.fullName],
             validator: (value) {
               if (value == null) return 'Choose a course.';
               if (_alreadyAdded(value)) return 'This course is already added.';

@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:suggest/features/home/catalog_repository.dart';
 import 'package:suggest/features/profile_setup/courses_step.dart';
+import 'package:suggest/models/course.dart';
+import 'package:suggest/models/review.dart';
+import 'package:suggest/services/course_catalog.dart';
 import 'package:suggest/services/fake_auth_service.dart';
 
 import 'setup_flow_test.dart';
@@ -9,8 +13,9 @@ import 'setup_flow_test.dart';
 Future<FakeAuthService> _openCourses(
   WidgetTester tester, {
   Size size = const Size(390, 844),
+  CourseCatalog? catalog,
 }) async {
-  final auth = await openSetup(tester, size: size);
+  final auth = await openSetup(tester, size: size, catalog: catalog);
   await tapText(tester, 'Start');
   await tapText(tester, 'Skip this step');
   await tapText(tester, 'Skip this step');
@@ -213,4 +218,58 @@ void main() {
     expect(find.text(CoursesStep.noFinishedTermsMessage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('the course list comes from the catalog', (tester) async {
+    final catalog = CourseCatalog(
+      repository: const _ListCatalog([
+        Course(code: 'ZZ 101', title: 'Catalog Only', suCredits: 3, ects: 6),
+      ]),
+    )..load();
+    await _openCourses(tester, catalog: catalog);
+    await _add(tester, course: 'ZZ 101 Catalog Only');
+    expect(find.text('Added (1)'), findsOneWidget);
+    expect(find.text('CS 204 Advanced Programming'), findsNothing);
+  });
+
+  testWidgets('a catalog that fails to load can be retried', (tester) async {
+    final repository = _FlakyCatalog();
+    final catalog = CourseCatalog(repository: repository)..load();
+    await _openCourses(tester, catalog: catalog);
+    expect(find.text("Couldn't load the courses"), findsOneWidget);
+
+    await tapText(tester, 'Try again');
+    expect(repository.calls, 2);
+    expect(find.text("Couldn't load the courses"), findsNothing);
+    expect(find.text('Choose a course'), findsOneWidget);
+  });
+}
+
+/// Serves [courses] at once.
+class _ListCatalog implements CatalogRepository {
+  const _ListCatalog(this.courses);
+
+  final List<Course> courses;
+
+  @override
+  Future<List<Course>> fetchCourses() async => courses;
+
+  @override
+  Future<List<Review>> fetchLatestReviews() async => const [];
+}
+
+/// Fails the first time, then serves one course.
+class _FlakyCatalog implements CatalogRepository {
+  int calls = 0;
+
+  @override
+  Future<List<Course>> fetchCourses() async {
+    calls++;
+    if (calls == 1) throw Exception('offline');
+    return const [
+      Course(code: 'ZZ 101', title: 'Catalog Only', suCredits: 3, ects: 6),
+    ];
+  }
+
+  @override
+  Future<List<Review>> fetchLatestReviews() async => const [];
 }
