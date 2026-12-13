@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/routes/app_routes.dart';
 import '../../core/theme/app_colors.dart';
@@ -9,9 +10,10 @@ import '../../core/widgets/app_back_button.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/primary_button.dart';
 import '../../core/widgets/state_views.dart';
-import '../../data/course_repository.dart';
 import '../../models/course.dart';
 import '../../models/review.dart';
+import '../../services/course_catalog.dart';
+import '../../services/review_repository.dart';
 import 'overview_tab.dart';
 import 'review_filter.dart';
 import 'reviews_tab.dart';
@@ -22,28 +24,25 @@ import 'widgets/course_tab_bar.dart';
 /// The course page: a header with the course's sakura branch, then the
 /// Overview, Sections and Reviews tabs.
 ///
+/// The course comes from the shared [CourseCatalog], so the page shows
+/// the same data as Home and Search and needs no load of its own. The
+/// reviews come from [ReviewRepository.watchCourseReviews], a stream, so
+/// a review that is written, edited or deleted shows up here at once.
+///
 /// Open it with
 /// `Navigator.pushNamed(context, AppRoutes.course, arguments: 'CS 310')`.
 class CourseScreen extends StatefulWidget {
-  const CourseScreen({
-    super.key,
-    required this.courseCode,
-    this.repository = const MockCourseRepository(),
-  });
+  const CourseScreen({super.key, required this.courseCode});
 
   final String courseCode;
-
-  /// Where the course comes from: placeholder data in Step 2, Firebase in
-  /// Step 3.
-  final CourseRepository repository;
 
   @override
   State<CourseScreen> createState() => _CourseScreenState();
 }
 
 class _CourseScreenState extends State<CourseScreen> {
-  late Future<Course> _course;
-  late Future<List<Review>> _reviews;
+  /// This course's reviews, sent again after every change.
+  late Stream<List<Review>> _reviews;
   CourseTab _tab = CourseTab.overview;
   ReviewFilter _filter = const ReviewFilter();
   bool _saved = false;
@@ -54,16 +53,15 @@ class _CourseScreenState extends State<CourseScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
-  }
-
-  void _load() {
-    _course = widget.repository.fetchCourse(widget.courseCode);
     _loadReviews();
   }
 
+  /// Starts listening to the reviews. Also used by "Try again", which
+  /// listens again after the stream failed.
   void _loadReviews() {
-    _reviews = widget.repository.fetchReviews(widget.courseCode);
+    _reviews = context.read<ReviewRepository>().watchCourseReviews(
+      widget.courseCode,
+    );
   }
 
   void _toggleSaved() {
@@ -76,36 +74,27 @@ class _CourseScreenState extends State<CourseScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<Course>(
-      future: _course,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const _MessagePage(
-            child: LoadingList(label: 'Loading course'),
-          );
-        }
-        if (snapshot.error is CourseNotFoundException) {
-          return _MessagePage(
-            child: EmptyState(
-              icon: Icons.search_off_rounded,
-              title: 'Course not found',
-              message: '${widget.courseCode} is not in the catalog.',
-            ),
-          );
-        }
-        if (snapshot.hasError) {
-          return _MessagePage(
-            child: ErrorState(onRetry: () => setState(_load)),
-          );
-        }
-        final course = snapshot.requireData;
-        // The reviews load on their own, so the page does not wait for
-        // them.
-        return FutureBuilder<List<Review>>(
-          future: _reviews,
-          builder: (context, reviews) => _buildPage(context, course, reviews),
-        );
-      },
+    final catalog = context.watch<CourseCatalog>();
+    final course = catalog.byCode(widget.courseCode);
+    if (course == null) {
+      if (catalog.loading) {
+        return const _MessagePage(child: LoadingList(label: 'Loading course'));
+      }
+      if (catalog.error != null) {
+        return _MessagePage(child: ErrorState(onRetry: catalog.load));
+      }
+      return _MessagePage(
+        child: EmptyState(
+          icon: Icons.search_off_rounded,
+          title: 'Course not found',
+          message: '${widget.courseCode} is not in the catalog.',
+        ),
+      );
+    }
+    // The reviews load on their own, so the page does not wait for them.
+    return StreamBuilder<List<Review>>(
+      stream: _reviews,
+      builder: (context, reviews) => _buildPage(context, course, reviews),
     );
   }
 
@@ -166,7 +155,7 @@ class _CourseScreenState extends State<CourseScreen> {
           child: SectionsTab(course: course),
         );
       case CourseTab.reviews:
-        if (reviews.connectionState != ConnectionState.done) {
+        if (!reviews.hasData && !reviews.hasError) {
           return const Padding(
             padding: _gutter,
             child: LoadingList(label: 'Loading reviews'),

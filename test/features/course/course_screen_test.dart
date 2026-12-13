@@ -1,31 +1,81 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 
 import 'package:suggest/core/art/sakura_branch.dart';
 import 'package:suggest/core/routes/app_routes.dart';
 import 'package:suggest/core/theme/app_theme.dart';
 import 'package:suggest/core/widgets/app_chip.dart';
-import 'package:suggest/data/course_repository.dart';
+import 'package:suggest/data/mock_data.dart';
 import 'package:suggest/features/course/course_screen.dart';
+import 'package:suggest/features/home/catalog_repository.dart';
 import 'package:suggest/models/course.dart';
 import 'package:suggest/models/review.dart';
+import 'package:suggest/services/course_catalog.dart';
+import 'package:suggest/services/review_repository.dart';
 
-const _repo = MockCourseRepository(delay: Duration.zero);
+/// Serves the placeholder courses at once. Its first [failures] loads
+/// fail, like a dropped connection.
+class _TestCatalog implements CatalogRepository {
+  _TestCatalog({this.failures = 0});
 
-/// A repository whose first call fails, like a dropped connection.
-class _FlakyRepository implements CourseRepository {
+  int failures;
   int calls = 0;
 
   @override
-  Future<Course> fetchCourse(String code) {
+  Future<List<Course>> fetchCourses() async {
     calls++;
-    if (calls == 1) return Future.error(Exception('offline'));
-    return _repo.fetchCourse(code);
+    if (failures > 0) {
+      failures--;
+      throw Exception('offline');
+    }
+    return MockData.courses;
   }
 
   @override
-  Future<List<Review>> fetchReviews(String courseCode) =>
-      _repo.fetchReviews(courseCode);
+  Future<List<Review>> fetchLatestReviews() async => const [];
+}
+
+/// Serves the placeholder reviews of a course as a stream, like
+/// Firestore. [add] sends a new review to every open page. Its first
+/// [failures] streams fail.
+class _TestReviews implements ReviewRepository {
+  _TestReviews({this.failures = 0});
+
+  int failures;
+  int calls = 0;
+  final List<Review> _added = [];
+  final _changes = StreamController<void>.broadcast(sync: true);
+
+  void add(Review review) {
+    _added.add(review);
+    _changes.add(null);
+  }
+
+  @override
+  Stream<List<Review>> watchCourseReviews(String courseCode) {
+    calls++;
+    if (failures > 0) {
+      failures--;
+      return Stream.error(const ReviewException('offline'));
+    }
+    List<Review> current() => [
+      for (final r in _added)
+        if (r.courseCode == courseCode) r,
+      ...MockData.reviewsFor(courseCode),
+    ];
+    return Stream.multi((controller) {
+      controller.add(current());
+      final sub = _changes.stream.listen((_) => controller.add(current()));
+      controller.onCancel = sub.cancel;
+    });
+  }
+
+  // The course page only watches one course's reviews.
+  @override
+  Object? noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
 /// Opens the course page on a phone of the given size.
@@ -34,21 +84,30 @@ Future<void> openCourse(
   String code = 'CS 310',
   Size size = const Size(390, 844),
   double textScale = 1,
-  CourseRepository repository = _repo,
+  CatalogRepository? catalog,
+  ReviewRepository? reviews,
 }) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
+  final courses = CourseCatalog(repository: catalog ?? _TestCatalog())..load();
+  addTearDown(courses.dispose);
   await tester.pumpWidget(
-    MaterialApp(
-      theme: AppTheme.light,
-      onGenerateRoute: AppRoutes.onGenerateRoute,
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(textScaler: TextScaler.linear(textScale)),
-        child: child!,
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<CourseCatalog>.value(value: courses),
+        Provider<ReviewRepository>.value(value: reviews ?? _TestReviews()),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.light,
+        onGenerateRoute: AppRoutes.onGenerateRoute,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: CourseScreen(courseCode: code),
       ),
-      home: CourseScreen(courseCode: code, repository: repository),
     ),
   );
   await tester.pumpAndSettle();
@@ -134,12 +193,12 @@ void main() {
   });
 
   testWidgets('a failed load can be tried again', (tester) async {
-    final repository = _FlakyRepository();
-    await openCourse(tester, repository: repository);
+    final catalog = _TestCatalog(failures: 1);
+    await openCourse(tester, catalog: catalog);
     expect(find.text("Couldn't load this"), findsOneWidget);
     await tapText(tester, 'Try again');
     expect(find.text('Mobile Application Development'), findsOneWidget);
-    expect(repository.calls, 2);
+    expect(catalog.calls, 2);
   });
 
   testWidgets('the tab bar stays on screen while the page scrolls', (
@@ -262,6 +321,37 @@ void main() {
     testWidgets('a course with no reviews says so', (tester) async {
       await openReviews(tester, code: 'CS 204');
       expect(find.text('No reviews yet'), findsOneWidget);
+    });
+
+    testWidgets('a new review shows up without a refresh', (tester) async {
+      final reviews = _TestReviews();
+      await openCourse(tester, code: 'CS 204', reviews: reviews);
+      await tapText(tester, 'Reviews (0)');
+      reviews.add(
+        const Review(
+          id: 'new',
+          courseCode: 'CS 204',
+          term: 'Spring 2026',
+          instructor: 'Instructor A',
+          text: 'Just posted.',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Reviews (1)'), findsOneWidget);
+      expect(find.text('Just posted.'), findsOneWidget);
+      expect(find.text('No reviews yet'), findsNothing);
+    });
+
+    testWidgets('reviews that fail to load can be tried again', (tester) async {
+      final reviews = _TestReviews(failures: 1);
+      await openCourse(tester, reviews: reviews);
+      // The course still shows; only the Reviews tab has the error.
+      expect(find.text('Mobile Application Development'), findsOneWidget);
+      await tapText(tester, 'Reviews');
+      expect(find.text("Couldn't load reviews"), findsOneWidget);
+      await tapText(tester, 'Try again');
+      expect(reviews.calls, 2);
+      expect(find.text('4 shown'), findsOneWidget);
     });
   });
 

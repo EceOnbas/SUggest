@@ -7,12 +7,17 @@ import 'package:suggest/core/widgets/step_progress_bar.dart';
 import 'package:suggest/features/profile_setup/profile_intro_screen.dart';
 import 'package:suggest/features/shell/main_shell.dart';
 import 'package:suggest/services/auth_service.dart';
+import 'package:suggest/services/course_catalog.dart';
 import 'package:suggest/services/fake_auth_service.dart';
 
 /// Opens the app signed in with the demo account, which has no profile.
+///
+/// [catalog] replaces the app's course list, for example with one that
+/// fails to load.
 Future<FakeAuthService> openSetup(
   WidgetTester tester, {
   Size size = const Size(390, 844),
+  CourseCatalog? catalog,
 }) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
@@ -23,7 +28,7 @@ Future<FakeAuthService> openSetup(
     localPart: name,
     password: FakeAuthService.demoAccounts[name]!,
   );
-  await tester.pumpWidget(SUggestApp(auth: auth));
+  await tester.pumpWidget(SUggestApp(auth: auth, catalog: catalog));
   await tester.pumpAndSettle();
   return auth;
 }
