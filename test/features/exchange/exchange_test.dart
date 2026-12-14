@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:suggest/core/theme/app_theme.dart';
 import 'package:suggest/core/widgets/app_chip.dart';
@@ -8,6 +9,7 @@ import 'package:suggest/features/exchange/exchange_map.dart';
 import 'package:suggest/features/exchange/exchange_models.dart';
 import 'package:suggest/features/exchange/exchange_repository.dart';
 import 'package:suggest/features/exchange/exchange_screen.dart';
+import 'package:suggest/features/exchange/exchange_settings.dart';
 import 'package:suggest/features/exchange/geo.dart';
 
 const _instant = MockExchangeRepository(delay: Duration.zero);
@@ -37,12 +39,15 @@ class _Failing implements ExchangeRepository {
   Future<List<ExchangePost>> fetchPosts({String? school}) async => const [];
 }
 
-Widget _app([ExchangeRepository repo = _instant]) => MaterialApp(
+Widget _app([ExchangeRepository? repo]) => MaterialApp(
   theme: AppTheme.light,
-  home: ExchangeScreen(repository: repo),
+  home: ExchangeScreen(repository: repo ?? _instant),
 );
 
 void main() {
+  // Every test starts with nothing saved on the phone.
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   group('geo', () {
     test('haversine: Istanbul to Munich is about 1,600 km', () {
       final km = haversineKm(sabanciLat, sabanciLon, 48.15, 11.57);
@@ -150,6 +155,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.widgetWithText(AppChip, 'University of Melbourne'), findsOneWidget);
     expect(find.widgetWithText(AppChip, 'TU Munich'), findsNothing);
+  });
+
+  group('Firestore maps', () {
+    test('a school goes to a map and back', () {
+      const d = Destination(school: 'TU Delft', city: 'Delft', lat: 52.0, lon: 4.37, students: 8, region: MapRegion.europe);
+      final back = Destination.fromMap(d.toMap());
+      expect(back.school, 'TU Delft');
+      expect(back.region, MapRegion.europe);
+      expect(back.students, 8);
+      expect(back.lat, 52.0);
+    });
+
+    test('missing or wrong fields do not crash', () {
+      final d = Destination.fromMap({'students': '9', 'lat': 41, 'region': 'moon'});
+      expect(d.school, '');
+      expect(d.students, 0);
+      expect(d.lat, 41.0);
+      expect(d.region, MapRegion.world);
+
+      final p = ExchangePost.fromMap({'topics': ['Housing', 3, null]}, id: 'x');
+      expect(p.id, 'x');
+      expect(p.text, '');
+      expect(p.topics, ['Housing']);
+      expect(p.posted, isNull);
+    });
+
+    test('a post keeps its date', () {
+      final p = ExchangePost(id: '', school: 'KAIST', term: 'Fall 2026', text: 'Hi', topics: const ['Costs'], posted: DateTime(2026, 11, 2));
+      final back = ExchangePost.fromMap(p.toMap(), id: 'abc');
+      expect(back.posted, DateTime(2026, 11, 2));
+      expect(back.topics, ['Costs']);
+    });
+
+    test('posts are sorted newest first, undated last', () {
+      final posts = [
+        const ExchangePost(id: 'a', school: '', term: '', text: ''),
+        ExchangePost(id: 'b', school: '', term: '', text: '', posted: DateTime(2026, 1)),
+        ExchangePost(id: 'c', school: '', term: '', text: '', posted: DateTime(2026, 5)),
+      ]..sort(newestFirst);
+      expect([for (final p in posts) p.id], ['c', 'b', 'a']);
+    });
+  });
+
+  testWidgets('an empty forum shows the empty state', (tester) async {
+    await tester.pumpWidget(_app(const MockExchangeRepository(delay: Duration.zero, empty: true)));
+    await tester.pumpAndSettle();
+    expect(find.text('No exchange data yet'), findsOneWidget);
+    expect(find.byType(ExchangeMap), findsNothing);
+  });
+
+  testWidgets('the last map picked is saved and opens next time', (tester) async {
+    await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Exchange, world'));
+    await tester.pumpAndSettle();
+    expect(await const ExchangeSettings().loadRegion(), MapRegion.world);
+
+    // A new screen, like after reopening the app.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppChip, 'University of Melbourne'), findsOneWidget);
   });
 
   testWidgets('an error offers Try again', (tester) async {
