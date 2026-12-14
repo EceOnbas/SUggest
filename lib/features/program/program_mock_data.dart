@@ -1,8 +1,10 @@
+import '../../data/mock_data.dart';
 import 'models/program_info.dart';
 import 'models/program_post.dart';
 
-/// Placeholder data for the program pages and admin screen.
-/// Firebase replaces it in Step 3.
+/// Starter data for the program pages. Screens never read it: an admin
+/// uploads it to Firestore once with "Load starter programs" on the
+/// admin panel, and tests use it with the fake repositories.
 ///
 /// The program names come from `MockData.majors`, `MockData.doubleMajors`
 /// and `MockData.minors`; this file only adds the routes and posts.
@@ -38,6 +40,17 @@ abstract final class ProgramMockData {
 
   static List<RouteTerm> routeFor(String programName) =>
       _routes[programName] ?? _defaultRoute;
+
+  /// Every major, double major and minor with its usual route.
+  static List<ProgramInfo> get starterPrograms => [
+    for (final name in MockData.majors) _program(name, ProgramType.major),
+    for (final name in MockData.doubleMajors)
+      _program(name, ProgramType.doubleMajor),
+    for (final name in MockData.minors) _program(name, ProgramType.minor),
+  ];
+
+  static ProgramInfo _program(String name, ProgramType type) =>
+      ProgramInfo(id: '', name: name, type: type, route: routeFor(name));
 
   /// The posts every program page starts with.
   static final posts = <ProgramPost>[
