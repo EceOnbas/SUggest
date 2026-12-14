@@ -1,33 +1,72 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 
 import 'package:suggest/core/routes/app_routes.dart';
 import 'package:suggest/core/theme/app_theme.dart';
+import 'package:suggest/features/home/catalog_repository.dart';
+import 'package:suggest/features/program/models/program_post.dart';
+import 'package:suggest/features/program/program_mock_data.dart';
+import 'package:suggest/features/program/program_post_repository.dart';
 import 'package:suggest/features/program/program_post_store.dart';
+import 'package:suggest/features/program/program_repository.dart';
 import 'package:suggest/features/program/widgets/write_post_form.dart';
 import 'package:suggest/services/auth_service.dart';
+import 'package:suggest/services/course_catalog.dart';
 import 'package:suggest/services/fake_auth_service.dart';
 
-/// Opens [route] on a phone of [size], starting from the mock posts.
+const _me = FakeAuthService.showcaseAccount;
+
+/// A post written by the signed-in showcase student.
+final _myPost = ProgramPost(
+  id: 'mine',
+  uid: 'fake-$_me',
+  programName: 'Computer Science and Engineering',
+  topic: 'Advice',
+  term: 'Fall 2026',
+  text: 'Start the projects early, they take longer than you think.',
+  posted: DateTime(2026, 11, 1),
+);
+
+/// Opens [route] on a phone of [size] with fake repositories, so the
+/// test never touches Firebase.
 Future<void> _open(
   WidgetTester tester,
   String route, {
-  Object? arguments,
+  List<ProgramPost>? posts,
   Size size = const Size(390, 844),
 }) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
-  ProgramPostStore.instance.reset();
-  addTearDown(ProgramPostStore.instance.reset);
+  final auth = FakeAuthService(delay: Duration.zero);
+  await auth.logIn(
+    localPart: _me,
+    password: FakeAuthService.demoAccounts[_me]!,
+  );
+  final store = ProgramPostStore(
+    posts: FakeProgramPostRepository(posts ?? ProgramMockData.posts),
+    programs: FakeProgramRepository(programs: ProgramMockData.starterPrograms),
+  );
+  addTearDown(store.dispose);
   await tester.pumpWidget(
     AuthScope(
-      service: FakeAuthService(delay: Duration.zero),
-      child: MaterialApp(
-        theme: AppTheme.light,
-        initialRoute: route,
-        routes: AppRoutes.table,
-        onGenerateRoute: AppRoutes.onGenerateRoute,
+      service: auth,
+      child: MultiProvider(
+        providers: [
+          ChangeNotifierProvider<CourseCatalog>(
+            create: (_) => CourseCatalog(
+              repository: const MockCatalogRepository(delay: Duration.zero),
+            )..load(),
+          ),
+          ChangeNotifierProvider<ProgramPostStore>.value(value: store),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          initialRoute: route,
+          routes: AppRoutes.table,
+          onGenerateRoute: AppRoutes.onGenerateRoute,
+        ),
       ),
     ),
   );
@@ -68,6 +107,43 @@ void main() {
     await tester.enterText(find.byType(TextField).last, 'Too short');
     await tester.pumpAndSettle();
     expect(find.text(WritePostForm.shortError), findsOneWidget);
+  });
+
+  testWidgets('only your own posts can be edited and deleted', (tester) async {
+    await _open(
+      tester,
+      AppRoutes.program,
+      posts: [...ProgramMockData.posts, _myPost],
+    );
+    await _tap(tester, find.text('Posts (3)'));
+    expect(find.byTooltip('Edit post'), findsOneWidget);
+    expect(find.byTooltip('Delete post'), findsOneWidget);
+
+    // Update.
+    await _tap(tester, find.byTooltip('Edit post'));
+    await tester.enterText(
+      find.byType(TextField).last,
+      'Start the projects early and go to the office hours.',
+    );
+    await _tap(tester, find.text('Save'));
+    await _tap(tester, find.text('Save').last); // The confirm dialog.
+    expect(
+      find.text('Start the projects early and go to the office hours.'),
+      findsOneWidget,
+    );
+    expect(find.text('Your post is updated.'), findsOneWidget);
+
+    // Delete.
+    await _tap(tester, find.byTooltip('Delete post'));
+    await _tap(tester, find.text('Delete'));
+    expect(find.text('Posts (2)'), findsOneWidget);
+    expect(find.byTooltip('Edit post'), findsNothing);
+  });
+
+  testWidgets('a program with no posts shows the empty state', (tester) async {
+    await _open(tester, AppRoutes.program, posts: const []);
+    await _tap(tester, find.text('Posts (0)'));
+    expect(find.text('No posts yet'), findsOneWidget);
   });
 
   testWidgets('program pages have no overflow on a small phone', (
