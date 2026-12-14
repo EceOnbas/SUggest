@@ -20,8 +20,9 @@ abstract interface class ProgramPostRepository {
   Future<void> delete(String id);
 }
 
-/// Why a post could not be loaded, saved or deleted, in words the
-/// screen can show as it is.
+/// Why a post or program could not be loaded, saved or deleted, in
+/// words the screen can show as it is. [ProgramRepository] throws it
+/// too.
 class ProgramPostException implements Exception {
   const ProgramPostException(this.message);
 
@@ -38,6 +39,11 @@ class FirestoreProgramPostRepository implements ProgramPostRepository {
 
   /// For tests; null uses the app's default Firestore.
   final FirebaseFirestore? firestore;
+
+  /// How long a save or delete waits for the server. After that
+  /// Firestore keeps the change on the phone and sends it once online,
+  /// so the screen does not wait forever without a connection.
+  static const offlineWait = Duration(seconds: 10);
 
   /// Looked up only when a query runs, so creating the repository never
   /// touches Firebase.
@@ -63,10 +69,12 @@ class FirestoreProgramPostRepository implements ProgramPostRepository {
   Future<void> save(ProgramPost post) async {
     try {
       if (post.id.isEmpty) {
-        await _posts.add(post.toMap());
+        await _posts.add(post.toMap()).timeout(offlineWait);
       } else {
-        await _posts.doc(post.id).set(post.toMap());
+        await _posts.doc(post.id).set(post.toMap()).timeout(offlineWait);
       }
+    } on TimeoutException {
+      // Offline: Firestore already shows the post and sends it later.
     } on FirebaseException catch (e) {
       throw _problem(e, 'save the post');
     }
@@ -75,7 +83,9 @@ class FirestoreProgramPostRepository implements ProgramPostRepository {
   @override
   Future<void> delete(String id) async {
     try {
-      await _posts.doc(id).delete();
+      await _posts.doc(id).delete().timeout(offlineWait);
+    } on TimeoutException {
+      // Offline: Firestore already hides the post and deletes it later.
     } on FirebaseException catch (e) {
       throw _problem(e, 'delete the post');
     }
