@@ -25,8 +25,14 @@ class PostDraft {
 /// [minLength] characters). Errors show under each field after the first
 /// "Share" tap and update while typing. A valid form asks for
 /// confirmation, then closes the sheet with a [PostDraft].
+///
+/// With [initial] it edits an existing post: the fields start filled in
+/// and the button says "Save".
 class WritePostForm extends StatefulWidget {
-  const WritePostForm({super.key});
+  const WritePostForm({super.key, this.initial});
+
+  /// The post being edited, or null for a new post.
+  final PostDraft? initial;
 
   static const minLength = 20;
   static const topicError = 'Choose a topic.';
@@ -44,6 +50,19 @@ class _WritePostFormState extends State<WritePostForm> {
 
   /// Errors only show after the first "Share" tap.
   bool _triedToShare = false;
+
+  bool get _editing => widget.initial != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initial;
+    if (initial != null) {
+      _text.text = initial.text;
+      // A topic that is not in the list would break the dropdown.
+      if (ProgramPost.topics.contains(initial.topic)) _topic = initial.topic;
+    }
+  }
 
   @override
   void dispose() {
@@ -68,17 +87,14 @@ class _WritePostFormState extends State<WritePostForm> {
 
     final confirmed = await showConfirmDialog(
       context: context,
-      title: 'Share this post?',
+      title: _editing ? 'Save your changes?' : 'Share this post?',
       message:
           'Everyone who opens this program page will see it with your '
           'handle.',
-      confirmLabel: 'Share',
+      confirmLabel: _editing ? 'Save' : 'Share',
     );
     if (!confirmed || !mounted) return;
-    Navigator.pop(
-      context,
-      PostDraft(topic: _topic!, text: _text.text.trim()),
-    );
+    Navigator.pop(context, PostDraft(topic: _topic!, text: _text.text.trim()));
   }
 
   @override
@@ -135,7 +151,7 @@ class _WritePostFormState extends State<WritePostForm> {
           ),
           const SizedBox(height: AppSpacing.md),
         ],
-        PrimaryButton(label: 'Share', onPressed: _share),
+        PrimaryButton(label: _editing ? 'Save' : 'Share', onPressed: _share),
       ],
     );
   }
