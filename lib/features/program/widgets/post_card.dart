@@ -10,18 +10,21 @@ import '../models/program_post.dart';
 /// A program post in an [AppCard]: who wrote it and when, the text, and
 /// its topic tag.
 ///
-/// The admin screen sets [showProgram] to say which program it is on and
-/// [onDelete] to show the red delete icon.
+/// The admin screen sets [showProgram] to say which program it is on.
+/// [onEdit] shows the edit icon (only on the author's own posts) and
+/// [onDelete] shows the red delete icon.
 class PostCard extends StatelessWidget {
   const PostCard({
     super.key,
     required this.post,
     this.showProgram = false,
+    this.onEdit,
     this.onDelete,
   });
 
   final ProgramPost post;
   final bool showProgram;
+  final VoidCallback? onEdit;
   final VoidCallback? onDelete;
 
   @override
@@ -42,10 +45,21 @@ class PostCard extends StatelessWidget {
                   children: [
                     if (showProgram)
                       Text(post.programName, style: AppTextStyles.bodyStrong),
-                    Text('$author, ${post.term}', style: AppTextStyles.caption),
+                    Text(
+                      post.edited == null
+                          ? '$author, ${post.term}'
+                          : '$author, ${post.term}, edited',
+                      style: AppTextStyles.caption,
+                    ),
                   ],
                 ),
               ),
+              if (onEdit != null)
+                IconButton(
+                  tooltip: 'Edit post',
+                  onPressed: onEdit,
+                  icon: const Icon(Icons.edit_outlined, color: AppColors.muted),
+                ),
               if (onDelete != null)
                 IconButton(
                   tooltip: 'Delete post',
