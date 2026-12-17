@@ -14,7 +14,11 @@ void main() {
   group('changeAuthorHandle', () {
     test('changes only the handle, and only on that uid\'s reviews', () async {
       final reviews = FakeReviewRepository();
-      final mine = ProfileTestData.showcaseReviews.first;
+      final first = ProfileTestData.showcaseReviews.first;
+      final mine = MyReview.fromMap({
+        ...first.toMap(),
+        'authorMajor': 'Economics',
+      }, id: first.id);
       await reviews.saveReview(mine, uid: 'u1', authorHandle: 'old_name');
       await reviews.saveReview(
         ProfileTestData.showcaseReviews.last,
@@ -28,6 +32,7 @@ void main() {
       expect(_handles(all), {'new_name', 'someone_else'});
       final saved = (await reviews.watchMyReviews('u1').first).single;
       expect(saved.toMap(), mine.toMap());
+      expect(saved.authorMajor, 'Economics');
       expect(saved.edited, isNull, reason: 'it does not count as edited');
     });
 

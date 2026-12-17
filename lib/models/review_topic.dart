@@ -21,6 +21,17 @@ enum ReviewTopic {
     ];
   }
 
+  /// The scores in a Firestore map such as `{"difficulty": 4}`, each
+  /// from 1 to 5. Unknown names and non-numbers are skipped.
+  static Map<ReviewTopic, int> scoresFrom(Object? map) {
+    if (map is! Map) return const {};
+    return Map.unmodifiable({
+      for (final topic in values)
+        if (map[topic.name] case final num score)
+          topic: score.toInt().clamp(1, 5),
+    });
+  }
+
   /// A short word for an average rating, for example 3.6 difficulty is
   /// "fairly hard". Ratings are on the 1–5 scale.
   String wordFor(double average) {
