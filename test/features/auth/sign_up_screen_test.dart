@@ -184,7 +184,7 @@ void main() {
 
   testWidgets('the dice suggests a valid handle', (tester) async {
     await _open(tester);
-    await tester.tap(find.byTooltip('Suggest a handle'));
+    await tester.tap(find.byTooltip('Suggest a username'));
     await tester.pump();
     final handle = tester.widget<TextField>(_handleField).controller!.text;
     expect(HandleRules.isValid(handle), isTrue);

@@ -96,11 +96,11 @@ void main() {
 
     testWidgets('the privacy note opens and closes', (tester) async {
       await openProfile(tester);
-      expect(find.textContaining('Only your handle'), findsNothing);
+      expect(find.textContaining('Only your username'), findsNothing);
       await tapText(tester, 'Your privacy is our priority.');
-      expect(find.textContaining('Only your handle'), findsOneWidget);
+      expect(find.textContaining('Only your username'), findsOneWidget);
       await tapText(tester, 'Your privacy is our priority.');
-      expect(find.textContaining('Only your handle'), findsNothing);
+      expect(find.textContaining('Only your username'), findsNothing);
     });
 
     testWidgets('reviews are newest first, counting edits', (tester) async {
@@ -244,7 +244,7 @@ void main() {
       expect(find.text('Edit Account Details'), findsOneWidget);
 
       await tester.enterText(fieldLabelled('Full Name (optional)'), '123');
-      await tester.enterText(fieldLabelled('Handle'), 'Bad Handle!');
+      await tester.enterText(fieldLabelled('Username'), 'Bad Handle!');
       await tester.enterText(
         fieldLabelled('Backup Email (optional)'),
         'not-an-email',
@@ -266,7 +266,7 @@ void main() {
         find.text('Enter your name with letters, or leave it empty.'),
         findsNothing,
       );
-      await tester.enterText(fieldLabelled('Handle'), 'ada_l');
+      await tester.enterText(fieldLabelled('Username'), 'ada_l');
       await tester.enterText(fieldLabelled('Backup Email (optional)'), '');
       await tester.enterText(
         fieldLabelled('Phone Number (optional)'),
@@ -294,11 +294,11 @@ void main() {
       expect(_rowValue('Full Name'), findsOneWidget);
     });
 
-    testWidgets("another student's handle is refused", (tester) async {
+    testWidgets("another student's username is refused", (tester) async {
       final auth = await openProfile(tester);
       await tapOn(tester, editAccountLink);
       await tester.enterText(
-        fieldLabelled('Handle'),
+        fieldLabelled('Username'),
         FakeAuthService.takenHandles.first,
       );
       await tapText(tester, 'Save Changes');
@@ -631,12 +631,12 @@ void main() {
     testWidgets('Edit Account Details fits with errors', (tester) async {
       await openProfile(tester, size: small, textScale: 1.6);
       await tapOn(tester, editAccountLink);
-      await tester.enterText(fieldLabelled('Handle'), '');
+      await tester.enterText(fieldLabelled('Username'), '');
       // Close the keyboard, as a user would before scrolling down.
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
       await tapText(tester, 'Save Changes');
-      expect(find.text('Enter a handle.'), findsOneWidget);
+      expect(find.text('Enter a username.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
