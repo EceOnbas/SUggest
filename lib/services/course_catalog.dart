@@ -73,6 +73,15 @@ class CourseCatalog extends ChangeNotifier {
     }
   }
 
+  /// Loads the courses again if there are none yet, for example because
+  /// they were loaded before sign-in: only a signed-in student can
+  /// upload the starter courses to Firestore. [AuthGate] calls it once
+  /// the student is signed in. After an error it waits for "Try again",
+  /// so the error stays on screen.
+  void loadIfEmpty() {
+    if (!_loading && _error == null && _catalog.isEmpty) load();
+  }
+
   /// Works out every course's ratings and "Who takes it" shares from
   /// [reviews] and keeps them up to date: a review that is written,
   /// edited or deleted changes them on Home, Search and the course page
