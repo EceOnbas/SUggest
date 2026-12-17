@@ -74,7 +74,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
   AccountDetails get _account => AccountDetails(
     fullName: _data.fullName,
     handle: _auth.handle ?? '',
-    institutionalEmail: _email,
+    suEmail: _email,
     backupEmail: _data.backupEmail,
     phone: _data.phone,
   );
@@ -300,10 +300,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                   label: 'Handle',
                   lines: [account.handle.isEmpty ? '—' : '@${account.handle}'],
                 ),
-                InfoRow(
-                  label: 'Institutional Email',
-                  lines: [account.institutionalEmail],
-                ),
+                InfoRow(label: 'SU Email', lines: [account.suEmail]),
                 InfoRow(
                   label: 'Backup Email',
                   lines: [orDash(account.backupEmail)],
