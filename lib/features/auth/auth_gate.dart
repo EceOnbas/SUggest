@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../services/auth_service.dart';
+import '../../services/course_catalog.dart';
 import '../profile_setup/profile_setup_flow.dart';
 import '../shell/main_shell.dart';
 import 'check_inbox_screen.dart';
@@ -24,7 +26,16 @@ class AuthGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return switch (AuthScope.of(context).status) {
+    final status = AuthScope.of(context).status;
+    if (status == AuthStatus.needsProfile || status == AuthStatus.ready) {
+      // Courses loaded before sign-in may be empty; see
+      // [CourseCatalog.loadIfEmpty].
+      final catalog = context.read<CourseCatalog>();
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => catalog.loadIfEmpty(),
+      );
+    }
+    return switch (status) {
       AuthStatus.loading => const _RestoringSession(),
       AuthStatus.signedOut => const WelcomeScreen(),
       AuthStatus.unverified => const CheckInboxScreen(),
