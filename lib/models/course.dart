@@ -1,3 +1,4 @@
+import 'map_read.dart';
 import 'review.dart';
 import 'review_topic.dart';
 
@@ -52,6 +53,41 @@ class Course {
 
   /// "CS 310 Mobile Application Development".
   String get fullName => '$code $title';
+
+  /// The course as a Firestore document in `courses`. The ratings, "Who
+  /// takes it" and instructor ratings are left out: they are worked out
+  /// from the reviews.
+  Map<String, dynamic> toMap() => {
+    'code': code,
+    'title': title,
+    'suCredits': suCredits,
+    'ects': ects,
+    'format': format,
+    'faculty': faculty,
+    'about': about,
+    'syllabusTerm': syllabusTerm,
+    'prerequisites': prerequisites,
+    'corequisites': corequisites,
+    'unlocks': unlocks,
+    'sections': [for (final s in sections) s.toMap()],
+  };
+
+  /// Reads a `courses` document. Missing or wrong fields get empty
+  /// defaults, so a broken document never crashes the catalog.
+  factory Course.fromMap(Map<String, dynamic> map) => Course(
+    code: readString(map['code']),
+    title: readString(map['title']),
+    suCredits: readInt(map['suCredits']),
+    ects: readInt(map['ects']),
+    format: readString(map['format']),
+    faculty: readString(map['faculty']),
+    about: readString(map['about']),
+    syllabusTerm: readOptionalString(map['syllabusTerm']),
+    prerequisites: readStrings(map['prerequisites']),
+    corequisites: readStrings(map['corequisites']),
+    unlocks: readStrings(map['unlocks']),
+    sections: readMaps(map['sections'], CourseSection.fromMap),
+  );
 
   /// A copy whose [ratings], [majorShares] and [instructorRatings] are
   /// worked out from [reviews], this course's reviews, newest first.
@@ -220,6 +256,24 @@ class CourseSection {
   /// For example "A1". Null when the course has no lab.
   final String? labId;
   final String? labTimes;
+
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'instructor': instructor,
+    'lectureTimes': lectureTimes,
+    'crn': crn,
+    'labId': labId,
+    'labTimes': labTimes,
+  };
+
+  factory CourseSection.fromMap(Map<String, dynamic> map) => CourseSection(
+    id: readString(map['id']),
+    instructor: readString(map['instructor']),
+    lectureTimes: readString(map['lectureTimes']),
+    crn: readString(map['crn']),
+    labId: readOptionalString(map['labId']),
+    labTimes: readOptionalString(map['labTimes']),
+  );
 }
 
 /// An instructor's rating in one term, shown on the Sections tab.

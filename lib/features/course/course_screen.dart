@@ -12,11 +12,13 @@ import '../../core/widgets/primary_button.dart';
 import '../../core/widgets/state_views.dart';
 import '../../models/course.dart';
 import '../../models/review.dart';
+import '../../services/auth_service.dart';
 import '../../services/course_catalog.dart';
 import '../../services/review_repository.dart';
 import 'overview_tab.dart';
 import 'review_filter.dart';
 import 'reviews_tab.dart';
+import 'saved_courses.dart';
 import 'sections_tab.dart';
 import 'widgets/course_header.dart';
 import 'widgets/course_tab_bar.dart';
@@ -32,9 +34,16 @@ import 'widgets/course_tab_bar.dart';
 /// Open it with
 /// `Navigator.pushNamed(context, AppRoutes.course, arguments: 'CS 310')`.
 class CourseScreen extends StatefulWidget {
-  const CourseScreen({super.key, required this.courseCode});
+  const CourseScreen({
+    super.key,
+    required this.courseCode,
+    this.savedCourses = const SavedCourses(),
+  });
 
   final String courseCode;
+
+  /// Where the "Save course" bookmark is kept.
+  final SavedCourses savedCourses;
 
   @override
   State<CourseScreen> createState() => _CourseScreenState();
@@ -47,6 +56,9 @@ class _CourseScreenState extends State<CourseScreen> {
   ReviewFilter _filter = const ReviewFilter();
   bool _saved = false;
 
+  /// The signed-in student, whose saved courses the bookmark shows.
+  String? _uid;
+
   /// Side padding of the page.
   static const _gutter = EdgeInsets.symmetric(horizontal: 20);
 
@@ -54,6 +66,13 @@ class _CourseScreenState extends State<CourseScreen> {
   void initState() {
     super.initState();
     _loadReviews();
+    _uid = context.read<AuthService>().uid;
+    _loadSaved();
+  }
+
+  Future<void> _loadSaved() async {
+    final saved = await widget.savedCourses.load(_uid);
+    if (mounted) setState(() => _saved = saved.contains(widget.courseCode));
   }
 
   /// Starts listening to the reviews, and the catalog to the ratings.
@@ -65,11 +84,23 @@ class _CourseScreenState extends State<CourseScreen> {
     context.read<CourseCatalog>().followReviews(reviews);
   }
 
-  void _toggleSaved() {
-    setState(() => _saved = !_saved);
+  Future<void> _toggleSaved() async {
+    final save = !_saved;
+    setState(() => _saved = save);
+    final ok = await widget.savedCourses.set(
+      _uid,
+      widget.courseCode,
+      saved: save,
+    );
+    if (!mounted) return;
+    if (!ok) {
+      setState(() => _saved = !save);
+      AppToast.show(context, "Couldn't save that. Please try again.");
+      return;
+    }
     AppToast.show(
       context,
-      _saved ? 'Course saved.' : 'Removed from saved courses.',
+      save ? 'Course saved.' : 'Removed from saved courses.',
     );
   }
 

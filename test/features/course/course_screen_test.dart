@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:suggest/core/art/sakura_branch.dart';
 import 'package:suggest/core/routes/app_routes.dart';
@@ -14,6 +15,8 @@ import 'package:suggest/features/home/catalog_repository.dart';
 import 'package:suggest/models/course.dart';
 import 'package:suggest/models/review.dart';
 import 'package:suggest/models/review_topic.dart';
+import 'package:suggest/services/auth_service.dart';
+import 'package:suggest/services/fake_auth_service.dart';
 import 'package:suggest/services/course_catalog.dart';
 import 'package:suggest/services/review_repository.dart';
 
@@ -105,11 +108,14 @@ Future<void> openCourse(
   addTearDown(tester.view.reset);
   final courses = CourseCatalog(repository: catalog ?? _TestCatalog())..load();
   addTearDown(courses.dispose);
+  final auth = FakeAuthService(delay: Duration.zero);
+  await auth.logIn(localPart: 'demo.student', password: 'sakura2026');
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ChangeNotifierProvider<CourseCatalog>.value(value: courses),
         Provider<ReviewRepository>.value(value: reviews ?? _TestReviews()),
+        ChangeNotifierProvider<AuthService>.value(value: auth),
       ],
       child: MaterialApp(
         theme: AppTheme.light,
@@ -144,6 +150,8 @@ Future<void> tapChip(WidgetTester tester, String label) async {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets('header shows the code, title, credits and branch', (
     tester,
   ) async {
@@ -209,6 +217,23 @@ void main() {
     await tester.pump();
     expect(find.text('Course saved.'), findsOneWidget);
     expect(find.byTooltip('Remove from saved'), findsOneWidget);
+  });
+
+  testWidgets('a saved course is still saved when the page opens again', (
+    tester,
+  ) async {
+    await openCourse(tester);
+    await tester.tap(find.byTooltip('Save course'));
+    await tester.pumpAndSettle();
+    await openCourse(tester);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Remove from saved'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Remove from saved'));
+    await tester.pumpAndSettle();
+    await openCourse(tester);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Save course'), findsOneWidget);
   });
 
   testWidgets('an unknown code says the course was not found', (tester) async {

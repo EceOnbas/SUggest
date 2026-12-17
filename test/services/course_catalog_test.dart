@@ -30,6 +30,18 @@ class _ReviewsFailingOnce extends FakeReviewRepository {
   }
 }
 
+/// Empty the first time, like Firestore before anyone signed in to
+/// upload the starter courses, then the full list.
+class _EmptyBeforeSignIn implements CatalogRepository {
+  int calls = 0;
+
+  @override
+  Future<List<Course>> fetchCourses() async {
+    if (calls++ == 0) return const [];
+    return const MockCatalogRepository(delay: Duration.zero).fetchCourses();
+  }
+}
+
 MyReview cs310Review(String id, int score) => MyReview(
   id: id,
   courseCode: 'CS 310',
@@ -134,6 +146,24 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     await catalog.load();
     expect(catalog.byCode('CS 310')!.ratings!.count, 1);
+    catalog.dispose();
+  });
+
+  test('an empty catalog loads again once the reviews are followed', () async {
+    final repo = _EmptyBeforeSignIn();
+    final catalog = CourseCatalog(repository: repo);
+    await catalog.load();
+    expect(catalog.courses, isEmpty);
+
+    catalog.followReviews(FakeReviewRepository());
+    await pumpEventQueue();
+    expect(repo.calls, 2);
+    expect(catalog.byCode('CS 310'), isNotNull);
+
+    // A full catalog is not loaded again.
+    catalog.followReviews(FakeReviewRepository());
+    await pumpEventQueue();
+    expect(repo.calls, 2);
     catalog.dispose();
   });
 }
