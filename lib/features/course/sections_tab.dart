@@ -165,7 +165,9 @@ class _InstructorRatingList extends StatelessWidget {
                           style: AppTextStyles.bodyStrong.copyWith(height: 1.3),
                         ),
                         Text(
-                          '${rating.term}, ${rating.count} ratings',
+                          rating.count == 1
+                              ? '${rating.term}, 1 rating'
+                              : '${rating.term}, ${rating.count} ratings',
                           style: AppTextStyles.helper.copyWith(height: 1.3),
                         ),
                       ],

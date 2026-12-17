@@ -136,6 +136,7 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
             tags: tags,
             feedback: _feedback.text.trim(),
             posted: now,
+            authorMajor: AuthScope.of(context).profile?.major,
           )
         : existing.edit(
             term: course?.term ?? existing.term,

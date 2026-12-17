@@ -4,7 +4,6 @@ import 'package:suggest/core/routes/app_routes.dart';
 import 'package:suggest/data/mock_data.dart';
 import 'package:suggest/features/home/catalog_repository.dart';
 import 'package:suggest/models/course.dart';
-import 'package:suggest/models/review.dart';
 
 import 'profile_test_utils.dart';
 
@@ -64,9 +63,6 @@ class _OneCourseCatalog implements CatalogRepository {
   Future<List<Course>> fetchCourses() async => const [
     Course(code: 'ENS 999', title: 'Robotics', suCredits: 3, ects: 6),
   ];
-
-  @override
-  Future<List<Review>> fetchLatestReviews() async => const [];
 }
 
 /// The mock catalog, failing while [failing] is true.
@@ -78,7 +74,4 @@ class _FailingCatalog implements CatalogRepository {
     if (failing) throw Exception('No connection.');
     return MockData.courses;
   }
-
-  @override
-  Future<List<Review>> fetchLatestReviews() async => const [];
 }

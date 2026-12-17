@@ -279,6 +279,7 @@ class FakeReviewRepository implements ReviewRepository {
     feedback: r.feedback,
     posted: r.posted,
     edited: r.edited,
+    authorMajor: r.authorMajor,
   );
 }
 
@@ -301,6 +302,8 @@ class _Stored {
     instructor: review.instructor,
     text: review.feedback,
     topics: review.tags,
+    ratings: review.ratings,
     authorHandle: authorHandle,
+    authorMajor: review.authorMajor,
   );
 }
