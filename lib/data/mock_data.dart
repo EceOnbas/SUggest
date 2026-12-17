@@ -1,8 +1,10 @@
 import '../models/course.dart';
 
-/// Fixed content the app picks from: terms, programs, universities,
-/// instructors and the course list. Ratings and reviews are not here:
-/// they come from Firestore.
+/// Fixed content the app picks from: terms, majors, universities and
+/// instructors. [courses] is only the starter list that
+/// [FirestoreCatalogRepository] uploads to an empty `courses` collection;
+/// the app reads the courses from Firestore. Ratings and reviews are not
+/// here either: they come from Firestore.
 ///
 /// Instructor names are placeholders ("Instructor A") on purpose: the app
 /// shows no real people until it reads the university schedule.

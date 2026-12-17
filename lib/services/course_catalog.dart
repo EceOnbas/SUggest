@@ -11,16 +11,15 @@ import 'review_repository.dart';
 /// profile setup and My Courses all read it from Provider with
 /// `context.watch<CourseCatalog>()`.
 ///
-/// It loads the courses once through a [CatalogRepository]. Which
-/// repository it uses by default is decided here, so switching the
-/// catalog to Firestore changes only this file.
+/// It loads the courses once through a [CatalogRepository], by default
+/// [FirestoreCatalogRepository].
 ///
 /// The ratings and "Who takes it" shares are not part of the catalog:
 /// [followReviews] works them out from the students' reviews in
 /// Firestore and keeps them up to date.
 class CourseCatalog extends ChangeNotifier {
   CourseCatalog({CatalogRepository? repository})
-    : _repository = repository ?? const MockCatalogRepository();
+    : _repository = repository ?? FirestoreCatalogRepository();
 
   final CatalogRepository _repository;
 
@@ -31,6 +30,9 @@ class CourseCatalog extends ChangeNotifier {
 
   /// The courses as the repository gave them, without ratings.
   List<Course> _catalog = const [];
+
+  /// True once a [load] has finished.
+  bool _loadedOnce = false;
 
   /// Every course's reviews by course code. Null until [followReviews].
   Map<String, List<Review>>? _reviewsByCourse;
@@ -66,6 +68,7 @@ class CourseCatalog extends ChangeNotifier {
       _error = e;
     } finally {
       _loading = false;
+      _loadedOnce = true;
       _notify();
     }
   }
@@ -79,7 +82,13 @@ class CourseCatalog extends ChangeNotifier {
   /// shown after sign-in call it. Calling it again does nothing, unless
   /// the reviews failed to load: then it tries again. The last ratings
   /// stay on screen meanwhile.
+  ///
+  /// If the courses came back empty, they are loaded again too: only a
+  /// signed-in student can upload the starter courses to Firestore.
   void followReviews(ReviewRepository reviews) {
+    if (_loadedOnce && !_loading && _error == null && _catalog.isEmpty) {
+      load();
+    }
     if (_reviewSubscription != null && _reviewsError == null) return;
     _reviewSubscription?.cancel();
     _reviewsError = null;
