@@ -70,7 +70,7 @@ class ProfileSectionCard extends StatelessWidget {
 }
 
 /// A label on the left and its value on the right, for example
-/// "Handle   bosphorus_coder". When there is not enough room (small
+/// "Username   bosphorus_coder". When there is not enough room (small
 /// phone or large text) the value goes under the label instead, so words
 /// are not broken.
 class InfoRow extends StatelessWidget {
@@ -213,7 +213,7 @@ class PrivacyNote extends StatefulWidget {
   const PrivacyNote({super.key});
 
   static const message =
-      'Only your handle is public: it appears on the reviews you post. '
+      'Only your username is public: it appears on the reviews you post. '
       'Your name, emails, phone number and academic details stay '
       'private.';
 

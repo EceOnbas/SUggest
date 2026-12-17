@@ -84,7 +84,8 @@ abstract final class HandleRules {
       'Use 3–20 lowercase letters, numbers or underscores.';
 
   /// The message shown when someone else has the handle.
-  static const takenMessage = 'That handle is already taken. Try another one.';
+  static const takenMessage =
+      'That username is already taken. Try another one.';
 
   /// Lower case with no "@" or spaces around, so "@Deniz " is "deniz".
   static String clean(String handle) {

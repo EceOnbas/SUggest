@@ -90,7 +90,7 @@ class _WritePostFormState extends State<WritePostForm> {
       title: _editing ? 'Save your changes?' : 'Share this post?',
       message:
           'Everyone who opens this program page will see it with your '
-          'handle.',
+          'username.',
       confirmLabel: _editing ? 'Save' : 'Share',
     );
     if (!confirmed || !mounted) return;

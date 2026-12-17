@@ -70,7 +70,7 @@ class AccountDetails {
   const AccountDetails({
     required this.fullName,
     required this.handle,
-    required this.institutionalEmail,
+    required this.suEmail,
     this.backupEmail = '',
     this.phone = '',
   });
@@ -84,20 +84,20 @@ class AccountDetails {
 
   /// The @sabanciuniv.edu address. It comes from sign-in and cannot be
   /// edited.
-  final String institutionalEmail;
+  final String suEmail;
   final String backupEmail;
   final String phone;
 
   AccountDetails copyWith({
     String? fullName,
     String? handle,
-    String? institutionalEmail,
+    String? suEmail,
     String? backupEmail,
     String? phone,
   }) => AccountDetails(
     fullName: fullName ?? this.fullName,
     handle: handle ?? this.handle,
-    institutionalEmail: institutionalEmail ?? this.institutionalEmail,
+    suEmail: suEmail ?? this.suEmail,
     backupEmail: backupEmail ?? this.backupEmail,
     phone: phone ?? this.phone,
   );
