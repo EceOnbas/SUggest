@@ -8,6 +8,7 @@ import '../../core/theme/app_text_styles.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_chip.dart';
 import '../../core/widgets/app_text_field.dart';
+import '../../core/widgets/state_views.dart';
 import '../../core/widgets/text_link.dart';
 import '../../models/course.dart';
 import '../../models/review.dart';
@@ -20,12 +21,16 @@ class HomeView extends StatelessWidget {
     super.key,
     required this.courses,
     required this.reviews,
+    required this.onRetryReviews,
     required this.onSearch,
     required this.onOpenCourse,
   });
 
   final List<Course> courses;
-  final List<Review> reviews;
+  /// The latest reviews as they arrive from the stream: still loading,
+  /// failed, or a list (maybe empty).
+  final AsyncSnapshot<List<Review>> reviews;
+  final VoidCallback onRetryReviews;
   final VoidCallback onSearch;
   final ValueChanged<Course> onOpenCourse;
 
@@ -75,18 +80,7 @@ class HomeView extends StatelessWidget {
         const SizedBox(height: AppSpacing.xl),
         Text('Latest reviews', style: AppTextStyles.heading),
         const SizedBox(height: AppSpacing.md),
-        for (final (i, review) in reviews.indexed) ...[
-          if (i > 0) const SizedBox(height: AppSpacing.md),
-          _ReviewCard(
-            review: review,
-            onTap: () {
-              final course = courses
-                  .where((c) => c.code == review.courseCode)
-                  .firstOrNull;
-              if (course != null) onOpenCourse(course);
-            },
-          ),
-        ],
+        ..._latestReviews(),
         // Developer shortcut kept from the placeholder; hidden in release.
         if (kDebugMode) ...[
           const SizedBox(height: AppSpacing.xl),
@@ -101,6 +95,41 @@ class HomeView extends StatelessWidget {
         ],
       ],
     );
+  }
+
+  List<Widget> _latestReviews() {
+    if (reviews.hasError) {
+      return [
+        ErrorState(title: "Reviews didn't load", onRetry: onRetryReviews),
+      ];
+    }
+    final list = reviews.data;
+    if (list == null) {
+      return const [LoadingList(itemCount: 2, label: 'Loading reviews')];
+    }
+    if (list.isEmpty) {
+      return const [
+        EmptyState(
+          icon: Icons.rate_review_outlined,
+          title: 'No reviews yet',
+          message: 'Reviews show here as soon as students write them.',
+        ),
+      ];
+    }
+    return [
+      for (final (i, review) in list.indexed) ...[
+        if (i > 0) const SizedBox(height: AppSpacing.md),
+        _ReviewCard(
+          review: review,
+          onTap: () {
+            final course = courses
+                .where((c) => c.code == review.courseCode)
+                .firstOrNull;
+            if (course != null) onOpenCourse(course);
+          },
+        ),
+      ],
+    ];
   }
 }
 

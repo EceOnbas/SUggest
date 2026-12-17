@@ -13,17 +13,26 @@ import '../../core/widgets/text_link.dart';
 import 'exchange_map.dart';
 import 'exchange_models.dart';
 import 'exchange_repository.dart';
+import 'exchange_settings.dart';
 import 'geo.dart';
 
 /// Where Sabancı students go on Erasmus and exchange, as two maps
 /// (Europe and the world) with moderated experience posts underneath.
+///
+/// The schools and posts come from Firestore through an
+/// [ExchangeRepository]; the last map picked is saved with
+/// [ExchangeSettings].
 class ExchangeScreen extends StatefulWidget {
   const ExchangeScreen({
     super.key,
-    this.repository = const MockExchangeRepository(),
+    this.repository,
+    this.settings = const ExchangeSettings(),
   });
 
-  final ExchangeRepository repository;
+  /// Null uses [FirestoreExchangeRepository]. Tests pass a
+  /// [MockExchangeRepository].
+  final ExchangeRepository? repository;
+  final ExchangeSettings settings;
 
   @override
   State<ExchangeScreen> createState() => _ExchangeScreenState();
@@ -36,16 +45,30 @@ typedef _ExchangeData = ({
 });
 
 class _ExchangeScreenState extends State<ExchangeScreen> {
+  late final ExchangeRepository _repository =
+      widget.repository ?? FirestoreExchangeRepository();
   late Future<_ExchangeData> _data = _load();
   MapRegion _region = MapRegion.europe;
   String? _school;
   String _topic = exchangeTopics.first;
 
+  @override
+  void initState() {
+    super.initState();
+    _restoreRegion();
+  }
+
+  /// Opens the map the student looked at last time.
+  Future<void> _restoreRegion() async {
+    final region = await widget.settings.loadRegion();
+    if (mounted && region != _region) setState(() => _region = region);
+  }
+
   Future<_ExchangeData> _load() async {
     final (europe, world, posts) = await (
-      widget.repository.fetchDestinations(MapRegion.europe),
-      widget.repository.fetchDestinations(MapRegion.world),
-      widget.repository.fetchPosts(),
+      _repository.fetchDestinations(MapRegion.europe),
+      _repository.fetchDestinations(MapRegion.world),
+      _repository.fetchPosts(),
     ).wait;
     return (europe: europe, world: world, posts: posts);
   }
@@ -54,11 +77,14 @@ class _ExchangeScreenState extends State<ExchangeScreen> {
     _data = _load();
   });
 
-  void _pickRegion(MapRegion region) => setState(() {
-    _region = region;
-    _school = null;
-    _topic = exchangeTopics.first;
-  });
+  void _pickRegion(MapRegion region) {
+    setState(() {
+      _region = region;
+      _school = null;
+      _topic = exchangeTopics.first;
+    });
+    widget.settings.saveRegion(region);
+  }
 
   void _toggleSchool(String school) => setState(() {
     _school = _school == school ? null : school;
@@ -88,13 +114,30 @@ class _ExchangeScreenState extends State<ExchangeScreen> {
               future: _data,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
+                  final error = snapshot.error;
                   return ErrorState(
                     title: "The exchange forum didn't load",
+                    message: error is ExchangeException
+                        ? error.message
+                        : 'No connection. Check your internet and try again.',
                     onRetry: _retry,
                   );
                 }
                 final data = snapshot.data;
                 if (data == null) return const _ExchangeLoading();
+                if (data.europe.isEmpty &&
+                    data.world.isEmpty &&
+                    data.posts.isEmpty) {
+                  return EmptyState(
+                    icon: Icons.public_off_rounded,
+                    title: 'No exchange data yet',
+                    message:
+                        'No schools or posts have been added to the '
+                        'forum yet.',
+                    actionLabel: 'Refresh',
+                    onAction: _retry,
+                  );
+                }
                 return _content(data);
               },
             ),
@@ -107,9 +150,7 @@ class _ExchangeScreenState extends State<ExchangeScreen> {
   Widget _content(_ExchangeData data) {
     final destinations = _region == MapRegion.europe ? data.europe : data.world;
     final regionSchools = {for (final d in destinations) d.school};
-    final selected = destinations
-        .where((d) => d.school == _school)
-        .firstOrNull;
+    final selected = destinations.where((d) => d.school == _school).firstOrNull;
 
     var posts = [
       for (final p in data.posts)
