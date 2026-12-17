@@ -44,6 +44,7 @@ class MyReview {
     this.edited,
     this.tags = const [],
     this.feedback = '',
+    this.authorMajor,
   });
 
   final String id;
@@ -68,6 +69,11 @@ class MyReview {
   /// Null until the review is edited.
   final DateTime? edited;
 
+  /// The author's major when the review was written, or null. The
+  /// course page shows only totals ("Who takes it"), never one
+  /// student's major.
+  final String? authorMajor;
+
   /// "CS 310 · Mobile Application Development".
   String get courseLabel => '$courseCode · $courseTitle';
 
@@ -89,33 +95,30 @@ class MyReview {
     'feedback': feedback,
     'posted': Timestamp.fromDate(posted),
     'edited': edited == null ? null : Timestamp.fromDate(edited!),
+    'authorMajor': authorMajor,
   };
 
   /// Reads a `reviews` document. [id] is the document id. Missing or
   /// wrong fields get empty defaults, so a broken document never crashes
   /// the list.
   factory MyReview.fromMap(Map<String, dynamic> map, {String id = ''}) {
-    final ratings = <ReviewTopic, int>{};
-    final rawRatings = map['ratings'];
-    if (rawRatings is Map) {
-      for (final topic in ReviewTopic.values) {
-        final score = rawRatings[topic.name];
-        if (score is num) ratings[topic] = score.toInt().clamp(1, 5);
-      }
-    }
     return MyReview(
       id: id,
       courseCode: (map['courseCode'] as String?) ?? '',
       courseTitle: (map['courseTitle'] as String?) ?? '',
       term: (map['term'] as String?) ?? '',
       instructor: (map['instructor'] as String?) ?? '',
-      ratings: Map.unmodifiable(ratings),
+      ratings: ReviewTopic.scoresFrom(map['ratings']),
       tags: ReviewTopic.listFrom(map['tags']),
       feedback: (map['feedback'] as String?) ?? '',
       posted: _date(map['posted']) ?? DateTime.fromMillisecondsSinceEpoch(0),
       edited: _date(map['edited']),
+      authorMajor: _textOrNull(map['authorMajor']),
     );
   }
+
+  static String? _textOrNull(Object? value) =>
+      value is String && value.trim().isNotEmpty ? value : null;
 
   static DateTime? _date(Object? value) => switch (value) {
     Timestamp() => value.toDate(),
@@ -123,7 +126,8 @@ class MyReview {
     _ => null,
   };
 
-  /// A copy after editing. The course cannot change.
+  /// A copy after editing. The course cannot change, and the author's
+  /// major stays the one they had when they wrote it.
   MyReview edit({
     required String term,
     required String instructor,
@@ -142,6 +146,7 @@ class MyReview {
     feedback: feedback,
     posted: posted,
     edited: edited,
+    authorMajor: authorMajor,
   );
 }
 

@@ -22,6 +22,7 @@ void main() {
     feedback: 'Great labs.',
     posted: DateTime(2025, 12, 1, 10),
     edited: DateTime(2025, 12, 3, 9),
+    authorMajor: 'Economics',
   );
 
   test('a review is saved with plain names and Timestamps', () {
@@ -49,6 +50,7 @@ void main() {
     expect(back.feedback, review.feedback);
     expect(back.posted, review.posted);
     expect(back.edited, review.edited);
+    expect(back.authorMajor, 'Economics');
   });
 
   test('Review.fromMap reads the same document for the course page', () {
@@ -61,6 +63,8 @@ void main() {
     expect(shown.text, 'Great labs.');
     expect(shown.topics, [ReviewTopic.instructor, ReviewTopic.workload]);
     expect(shown.authorHandle, 'night_owl');
+    expect(shown.ratings, review.ratings);
+    expect(shown.authorMajor, 'Economics');
   });
 
   test('missing or wrong fields never crash', () {
@@ -69,6 +73,8 @@ void main() {
     expect(empty.ratings, isEmpty);
     expect(empty.tags, isEmpty);
     expect(empty.edited, isNull);
+    expect(empty.authorMajor, isNull);
+    expect(Review.fromMap({'authorMajor': ' '}).authorMajor, isNull);
 
     final odd = MyReview.fromMap({
       'courseCode': null,

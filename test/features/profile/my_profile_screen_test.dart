@@ -551,6 +551,8 @@ void main() {
       )).firstWhere((r) => r.courseCode == 'CS 300');
       expect(saved.tags, [ReviewTopic.workload]);
       expect(saved.feedback, 'Weekly labs keep you on track.');
+      // Counted in the course's "Who takes it", never shown on the review.
+      expect(saved.authorMajor, 'Computer Science and Engineering');
     });
 
     testWidgets('editing locks the course and marks the review edited', (

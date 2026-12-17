@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../features/home/catalog_repository.dart';
 import '../models/course.dart';
+import '../models/review.dart';
+import 'review_repository.dart';
 
 /// The course list the whole app shares: Home, Search, the course page,
 /// profile setup and My Courses all read it from Provider with
@@ -10,6 +14,10 @@ import '../models/course.dart';
 /// It loads the courses once through a [CatalogRepository]. Which
 /// repository it uses by default is decided here, so switching the
 /// catalog to Firestore changes only this file.
+///
+/// The ratings and "Who takes it" shares are not part of the catalog:
+/// [followReviews] works them out from the students' reviews in
+/// Firestore and keeps them up to date.
 class CourseCatalog extends ChangeNotifier {
   CourseCatalog({CatalogRepository? repository})
     : _repository = repository ?? const MockCatalogRepository();
@@ -20,6 +28,14 @@ class CourseCatalog extends ChangeNotifier {
   Object? _error;
   List<Course> _courses = const [];
   bool _disposed = false;
+
+  /// The courses as the repository gave them, without ratings.
+  List<Course> _catalog = const [];
+
+  /// Every course's reviews by course code. Null until [followReviews].
+  Map<String, List<Review>>? _reviewsByCourse;
+  StreamSubscription<List<Review>>? _reviewSubscription;
+  Object? _reviewsError;
 
   /// True while [load] is waiting for the repository.
   bool get loading => _loading;
@@ -44,13 +60,50 @@ class CourseCatalog extends ChangeNotifier {
     _error = null;
     _notify();
     try {
-      _courses = List.unmodifiable(await _repository.fetchCourses());
+      _catalog = List.unmodifiable(await _repository.fetchCourses());
+      _addRatings();
     } catch (e) {
       _error = e;
     } finally {
       _loading = false;
       _notify();
     }
+  }
+
+  /// Works out every course's ratings and "Who takes it" shares from
+  /// [reviews] and keeps them up to date: a review that is written,
+  /// edited or deleted changes them on Home, Search and the course page
+  /// at once.
+  ///
+  /// Firestore lets only signed-in students read reviews, so the screens
+  /// shown after sign-in call it. Calling it again does nothing, unless
+  /// the reviews failed to load: then it tries again. The last ratings
+  /// stay on screen meanwhile.
+  void followReviews(ReviewRepository reviews) {
+    if (_reviewSubscription != null && _reviewsError == null) return;
+    _reviewSubscription?.cancel();
+    _reviewsError = null;
+    _reviewSubscription = reviews.watchAllReviews().listen((all) {
+      final byCourse = <String, List<Review>>{};
+      for (final review in all) {
+        byCourse.putIfAbsent(review.courseCode, () => []).add(review);
+      }
+      _reviewsByCourse = byCourse;
+      _addRatings();
+      _notify();
+    }, onError: (Object e) => _reviewsError = e);
+  }
+
+  /// Puts the ratings from the reviews on the courses, once
+  /// [followReviews] has them.
+  void _addRatings() {
+    final byCourse = _reviewsByCourse;
+    _courses = byCourse == null
+        ? _catalog
+        : List.unmodifiable([
+            for (final course in _catalog)
+              course.withTotalsFrom(byCourse[course.code] ?? const []),
+          ]);
   }
 
   void _notify() {
@@ -60,6 +113,7 @@ class CourseCatalog extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _reviewSubscription?.cancel();
     super.dispose();
   }
 }

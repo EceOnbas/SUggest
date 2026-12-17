@@ -30,18 +30,12 @@ class _FailingOnce implements CatalogRepository {
     if (_calls++ == 0) throw Exception('offline');
     return _ok.fetchCourses();
   }
-
-  @override
-  Future<List<Review>> fetchLatestReviews() async => const [];
 }
 
 /// A catalog with no courses, like an empty Firestore collection.
 class _EmptyCatalog implements CatalogRepository {
   @override
   Future<List<Course>> fetchCourses() async => const [];
-
-  @override
-  Future<List<Review>> fetchLatestReviews() async => const [];
 }
 
 /// Reviews whose stream fails, like a dropped connection.

@@ -6,11 +6,10 @@ import 'package:suggest/models/user_profile.dart';
 
 void main() {
   test('rating words match the course page design', () {
-    final r = MockData.cs310.ratings!;
-    expect(ReviewTopic.difficulty.wordFor(r.difficulty), 'fairly hard');
-    expect(ReviewTopic.instructor.wordFor(r.instructor), 'good');
-    expect(ReviewTopic.attendance.wordFor(r.attendance), 'rarely taken');
-    expect(ReviewTopic.workload.wordFor(r.workload), 'heavy');
+    expect(ReviewTopic.difficulty.wordFor(3.6), 'fairly hard');
+    expect(ReviewTopic.instructor.wordFor(4.0), 'good');
+    expect(ReviewTopic.attendance.wordFor(2.1), 'rarely taken');
+    expect(ReviewTopic.workload.wordFor(4.2), 'heavy');
   });
 
   test('rating words cover the whole 1–5 scale', () {
@@ -27,14 +26,6 @@ void main() {
   test('every course code in the mock data is unique', () {
     final codes = MockData.courses.map((c) => c.code).toList();
     expect(codes.toSet().length, codes.length);
-  });
-
-  test('major shares of a course add up to 100', () {
-    final total = MockData.cs310.majorShares.fold(
-      0,
-      (sum, s) => sum + s.percent,
-    );
-    expect(total, 100);
   });
 
   test('UserProfile.copyWith keeps fields it does not change', () {

@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:suggest/features/home/catalog_repository.dart';
 import 'package:suggest/features/profile_setup/courses_step.dart';
 import 'package:suggest/models/course.dart';
-import 'package:suggest/models/review.dart';
 import 'package:suggest/services/course_catalog.dart';
 import 'package:suggest/services/fake_auth_service.dart';
 
@@ -252,9 +251,6 @@ class _ListCatalog implements CatalogRepository {
 
   @override
   Future<List<Course>> fetchCourses() async => courses;
-
-  @override
-  Future<List<Review>> fetchLatestReviews() async => const [];
 }
 
 /// Fails the first time, then serves one course.
@@ -269,7 +265,4 @@ class _FlakyCatalog implements CatalogRepository {
       Course(code: 'ZZ 101', title: 'Catalog Only', suCredits: 3, ects: 6),
     ];
   }
-
-  @override
-  Future<List<Review>> fetchLatestReviews() async => const [];
 }

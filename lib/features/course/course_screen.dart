@@ -56,12 +56,13 @@ class _CourseScreenState extends State<CourseScreen> {
     _loadReviews();
   }
 
-  /// Starts listening to the reviews. Also used by "Try again", which
-  /// listens again after the stream failed.
+  /// Starts listening to the reviews, and the catalog to the ratings.
+  /// Also used by "Try again", which listens again after the stream
+  /// failed.
   void _loadReviews() {
-    _reviews = context.read<ReviewRepository>().watchCourseReviews(
-      widget.courseCode,
-    );
+    final reviews = context.read<ReviewRepository>();
+    _reviews = reviews.watchCourseReviews(widget.courseCode);
+    context.read<CourseCatalog>().followReviews(reviews);
   }
 
   void _toggleSaved() {

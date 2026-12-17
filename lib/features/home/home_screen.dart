@@ -57,10 +57,12 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!_recentLoaded || uid != _recentUid) _loadRecent(uid);
   }
 
-  /// Starts listening to the latest reviews. "Try again" listens again
-  /// after the stream failed.
+  /// Starts listening to the latest reviews, and the catalog to the
+  /// ratings. "Try again" listens again after the stream failed.
   void _listenToReviews() {
-    _reviews = context.read<ReviewRepository>().watchLatestReviews(limit: 5);
+    final reviews = context.read<ReviewRepository>();
+    _reviews = reviews.watchLatestReviews(limit: 5);
+    context.read<CourseCatalog>().followReviews(reviews);
   }
 
   Future<void> _loadRecent(String? uid) async {
@@ -75,9 +77,8 @@ class _HomeScreenState extends State<HomeScreen> {
     widget.recentSearches.save(_recentUid, recent);
   }
 
-  void _openCourse(Course course) => Navigator.of(
-    context,
-  ).pushNamed(AppRoutes.course, arguments: course.code);
+  void _openCourse(Course course) =>
+      Navigator.of(context).pushNamed(AppRoutes.course, arguments: course.code);
 
   @override
   Widget build(BuildContext context) {
@@ -87,9 +88,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) setState(() => _searching = false);
       },
-      child: Scaffold(
-        body: SafeArea(child: _body(catalog)),
-      ),
+      child: Scaffold(body: SafeArea(child: _body(catalog))),
     );
   }
 

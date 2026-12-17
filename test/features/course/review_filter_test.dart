@@ -1,11 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:suggest/data/mock_data.dart';
 import 'package:suggest/features/course/review_filter.dart';
 import 'package:suggest/models/review_topic.dart';
 
+import 'sample_reviews.dart';
+
 void main() {
-  final reviews = MockData.reviewsFor('CS 310');
+  final reviews = sampleReviewsFor('CS 310');
 
   test('an empty filter keeps every review', () {
     const filter = ReviewFilter();
