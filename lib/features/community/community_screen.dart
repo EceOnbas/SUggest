@@ -45,7 +45,7 @@ class CommunityScreen extends StatelessWidget {
             _CommunityLink(
               icon: Icons.admin_panel_settings_outlined,
               title: 'Admin panel',
-              subtitle: 'Check posts before they go public.',
+              subtitle: 'Remove posts and reviews that break the rules.',
               onTap: () => Navigator.pushNamed(context, AppRoutes.admin),
             ),
           ],
