@@ -47,6 +47,34 @@ abstract interface class ReviewRepository {
   Future<bool> deleteReview(String reviewId);
 }
 
+/// Puts a new handle on reviews already written.
+extension ReviewAuthorHandle on ReviewRepository {
+  /// Saves every review of [uid] again with [handle] as its author
+  /// handle, so the course page, Home and Admin show the new handle on
+  /// earlier reviews too. Nothing else in them changes, and they do not
+  /// count as edited.
+  ///
+  /// Returns false when some are kept on the phone until it is back
+  /// online, like [saveReview]. Throws a [ReviewException] when they
+  /// cannot be loaded or saved.
+  Future<bool> changeAuthorHandle(String uid, String? handle) async {
+    final List<MyReview> reviews;
+    try {
+      reviews = await watchMyReviews(uid).first
+          .timeout(FirestoreReviewRepository.offlineWait);
+    } on TimeoutException {
+      throw const ReviewException(
+        "Couldn't update your reviews. Check your internet and try again.",
+      );
+    }
+    final sent = await Future.wait([
+      for (final review in reviews)
+        saveReview(review, uid: uid, authorHandle: handle),
+    ]);
+    return sent.every((s) => s);
+  }
+}
+
 /// Why a review could not be loaded, saved or deleted, in words the
 /// screen can show as it is.
 class ReviewException implements Exception {
@@ -232,7 +260,12 @@ class FakeReviewRepository implements ReviewRepository {
       Stream.multi((controller) {
         controller.add(current());
         final sub = _changes.stream.listen((_) => controller.add(current()));
-        controller.onCancel = sub.cancel;
+        // Not waited for: the broadcast stream's cancel gives a future
+        // from outside the test's fake clock, so `.first` would never
+        // finish in a widget test.
+        controller.onCancel = () {
+          sub.cancel();
+        };
       });
 
   static MyReview _withId(MyReview r, String id) => MyReview(
