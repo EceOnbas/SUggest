@@ -307,12 +307,10 @@ void main() {
       expect(auth.handle, 'bosphorus_coder');
     });
 
-    testWidgets('the institutional email cannot be edited', (tester) async {
+    testWidgets('the SU email cannot be edited', (tester) async {
       await openProfile(tester);
       await tapOn(tester, editAccountLink);
-      final email = tester.widget<TextField>(
-        fieldLabelled('Institutional Email'),
-      );
+      final email = tester.widget<TextField>(fieldLabelled('SU Email'));
       expect(email.enabled, isFalse);
     });
   });
