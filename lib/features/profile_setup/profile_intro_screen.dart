@@ -28,7 +28,7 @@ class ProfileIntroScreen extends StatelessWidget {
   static const _points = [
     (
       Icons.lock_outline,
-      'Only your handle is public.',
+      'Only your username is public.',
       ' It appears on the reviews you post. No one can open your profile, '
           'not even other students in your major.',
     ),

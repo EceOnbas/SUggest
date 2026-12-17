@@ -219,7 +219,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     ),
                     const SizedBox(height: 20),
                     AppTextField(
-                      label: 'Handle',
+                      label: 'Username',
                       optional: true,
                       controller: _handle,
                       focusNode: _handleFocus,
@@ -234,7 +234,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                           "Leave it empty and we'll make one up.",
                       errorText: _handleError,
                       suffix: IconButton(
-                        tooltip: 'Suggest a handle',
+                        tooltip: 'Suggest a username',
                         onPressed: _suggestHandle,
                         icon: const Icon(
                           Icons.casino_outlined,

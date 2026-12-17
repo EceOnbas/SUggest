@@ -22,7 +22,7 @@ Future<AccountDetails?> showEditAccountSheet(
 
 /// The account form. The handle is required and must be free; full name,
 /// backup email and phone are optional but must look right when filled.
-/// The institutional email cannot be changed.
+/// The SU email cannot be changed.
 ///
 /// A new handle is saved through the auth service before the sheet
 /// closes. Errors appear under the fields after the first Save, then
@@ -45,7 +45,7 @@ class EditAccountForm extends StatefulWidget {
   }
 
   static String? handleError(String value) {
-    if (HandleRules.clean(value).isEmpty) return 'Enter a handle.';
+    if (HandleRules.clean(value).isEmpty) return 'Enter a username.';
     return HandleRules.isValid(value) ? null : HandleRules.formatMessage;
   }
 
@@ -68,9 +68,7 @@ class EditAccountForm extends StatefulWidget {
 class _EditAccountFormState extends State<EditAccountForm> {
   late final _name = TextEditingController(text: widget.initial.fullName);
   late final _handle = TextEditingController(text: widget.initial.handle);
-  late final _schoolEmail = TextEditingController(
-    text: widget.initial.institutionalEmail,
-  );
+  late final _schoolEmail = TextEditingController(text: widget.initial.suEmail);
   late final _backupEmail = TextEditingController(
     text: widget.initial.backupEmail,
   );
@@ -117,7 +115,7 @@ class _EditAccountFormState extends State<EditAccountForm> {
           _triedToSave = true;
           _handleTaken = e.error == AuthError.handleInUse
               ? HandleRules.takenMessage
-              : 'Could not save your handle. Try again.';
+              : 'Could not save your username. Try again.';
         });
         return;
       }
@@ -159,7 +157,7 @@ class _EditAccountFormState extends State<EditAccountForm> {
         ),
         gap,
         AppTextField(
-          label: 'Handle',
+          label: 'Username',
           controller: _handle,
           autocorrect: false,
           textInputAction: TextInputAction.next,
@@ -173,7 +171,7 @@ class _EditAccountFormState extends State<EditAccountForm> {
         ),
         gap,
         AppTextField(
-          label: 'Institutional Email',
+          label: 'SU Email',
           controller: _schoolEmail,
           enabled: false,
         ),
