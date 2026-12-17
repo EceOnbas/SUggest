@@ -7,7 +7,7 @@ import 'package:suggest/services/review_repository.dart';
 import 'profile_test_data.dart';
 import 'profile_test_utils.dart';
 
-/// A new handle is put on the student's earlier reviews, so the course
+/// A new username is put on the student's earlier reviews, so the course
 /// pages show one handle for them. Everything is in memory; nothing here
 /// touches Firebase.
 void main() {
@@ -85,7 +85,7 @@ void main() {
 
 Future<void> _changeHandle(WidgetTester tester, String handle) async {
   await tapOn(tester, editAccountLink);
-  await tester.enterText(fieldLabelled('Handle'), handle);
+  await tester.enterText(fieldLabelled('Username'), handle);
   await tapText(tester, 'Save Changes');
 }
 

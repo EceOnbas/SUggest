@@ -45,7 +45,7 @@ class EditAccountForm extends StatefulWidget {
   }
 
   static String? handleError(String value) {
-    if (HandleRules.clean(value).isEmpty) return 'Enter a handle.';
+    if (HandleRules.clean(value).isEmpty) return 'Enter a username.';
     return HandleRules.isValid(value) ? null : HandleRules.formatMessage;
   }
 
@@ -115,7 +115,7 @@ class _EditAccountFormState extends State<EditAccountForm> {
           _triedToSave = true;
           _handleTaken = e.error == AuthError.handleInUse
               ? HandleRules.takenMessage
-              : 'Could not save your handle. Try again.';
+              : 'Could not save your username. Try again.';
         });
         return;
       }
@@ -157,7 +157,7 @@ class _EditAccountFormState extends State<EditAccountForm> {
         ),
         gap,
         AppTextField(
-          label: 'Handle',
+          label: 'Username',
           controller: _handle,
           autocorrect: false,
           textInputAction: TextInputAction.next,

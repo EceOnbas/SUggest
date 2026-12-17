@@ -130,7 +130,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
       if (mounted) {
         AppToast.show(
           context,
-          'Your handle is changed, but your earlier reviews still show the '
+          'Your username is changed, but your earlier reviews still show the '
           'old one. ${e.message}',
           isError: true,
         );
@@ -315,7 +315,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
               children: [
                 InfoRow(label: 'Full Name', lines: [orDash(account.fullName)]),
                 InfoRow(
-                  label: 'Handle',
+                  label: 'Username',
                   lines: [account.handle.isEmpty ? '—' : '@${account.handle}'],
                 ),
                 InfoRow(label: 'SU Email', lines: [account.suEmail]),
