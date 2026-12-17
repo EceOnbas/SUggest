@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:suggest/core/art/sakura_branch.dart';
 import 'package:suggest/core/routes/app_routes.dart';
@@ -13,8 +14,13 @@ import 'package:suggest/features/course/course_screen.dart';
 import 'package:suggest/features/home/catalog_repository.dart';
 import 'package:suggest/models/course.dart';
 import 'package:suggest/models/review.dart';
+import 'package:suggest/models/review_topic.dart';
+import 'package:suggest/services/auth_service.dart';
+import 'package:suggest/services/fake_auth_service.dart';
 import 'package:suggest/services/course_catalog.dart';
 import 'package:suggest/services/review_repository.dart';
+
+import 'sample_reviews.dart';
 
 /// Serves the placeholder courses at once. Its first [failures] loads
 /// fail, like a dropped connection.
@@ -33,12 +39,9 @@ class _TestCatalog implements CatalogRepository {
     }
     return MockData.courses;
   }
-
-  @override
-  Future<List<Review>> fetchLatestReviews() async => const [];
 }
 
-/// Serves the placeholder reviews of a course as a stream, like
+/// Serves the sample reviews of a course as a stream, like
 /// Firestore. [add] sends a new review to every open page. Its first
 /// [failures] streams fail.
 class _TestReviews implements ReviewRepository {
@@ -64,7 +67,7 @@ class _TestReviews implements ReviewRepository {
     List<Review> current() => [
       for (final r in _added)
         if (r.courseCode == courseCode) r,
-      ...MockData.reviewsFor(courseCode),
+      ...sampleReviewsFor(courseCode),
     ];
     return Stream.multi((controller) {
       controller.add(current());
@@ -73,7 +76,20 @@ class _TestReviews implements ReviewRepository {
     });
   }
 
-  // The course page only watches one course's reviews.
+  /// Every course's reviews, for the ratings the catalog works out.
+  @override
+  Stream<List<Review>> watchAllReviews() {
+    List<Review> current() => [..._added, ...sampleReviews];
+    return Stream.multi((controller) {
+      controller.add(current());
+      final sub = _changes.stream.listen((_) => controller.add(current()));
+      controller.onCancel = () {
+        sub.cancel();
+      };
+    });
+  }
+
+  // The course page only watches reviews.
   @override
   Object? noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
@@ -92,11 +108,14 @@ Future<void> openCourse(
   addTearDown(tester.view.reset);
   final courses = CourseCatalog(repository: catalog ?? _TestCatalog())..load();
   addTearDown(courses.dispose);
+  final auth = FakeAuthService(delay: Duration.zero);
+  await auth.logIn(localPart: 'demo.student', password: 'sakura2026');
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ChangeNotifierProvider<CourseCatalog>.value(value: courses),
         Provider<ReviewRepository>.value(value: reviews ?? _TestReviews()),
+        ChangeNotifierProvider<AuthService>.value(value: auth),
       ],
       child: MaterialApp(
         theme: AppTheme.light,
@@ -131,6 +150,8 @@ Future<void> tapChip(WidgetTester tester, String label) async {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets('header shows the code, title, credits and branch', (
     tester,
   ) async {
@@ -140,41 +161,53 @@ void main() {
     expect(find.text('3 SU credits, 6 ECTS, lecture and lab'), findsOneWidget);
     final branch = tester.widget<SakuraBranch>(find.byType(SakuraBranch));
     expect(branch.seed, 'CS 310');
-    expect(branch.difficulty, 3.6);
+    expect(branch.difficulty, 3.5);
     expect(find.text('Write a review'), findsOneWidget);
   });
 
   testWidgets('Overview shows ratings, about and who takes it', (tester) async {
     await openCourse(tester);
-    expect(find.text('from 48 students'), findsOneWidget);
-    for (final text in ['3.6', 'fairly hard', '4.0', 'good', '2.1', '4.2']) {
+    // The averages of the four sample reviews.
+    expect(find.text('from 4 students'), findsOneWidget);
+    for (final text in [
+      '3.5',
+      'fairly hard',
+      '4.0',
+      'good',
+      '2.0',
+      'rarely taken',
+      '4.5',
+      'heavy',
+    ]) {
       expect(find.text(text), findsOneWidget);
     }
-    expect(find.bySemanticsLabel('Difficulty 3.6 out of 5'), findsOneWidget);
+    expect(find.bySemanticsLabel('Difficulty 3.5 out of 5'), findsOneWidget);
     expect(find.text('Syllabus, Fall 2026'), findsOneWidget);
     expect(find.text('None'), findsOneWidget); // no corequisite
-    expect(find.text('Computer Science 62%'), findsOneWidget);
-    // The share bar is drawn: four 16 px slices, widest first.
+    // Two of the three reviews with a major are Computer Science.
+    expect(find.text('Computer Science and Engineering 67%'), findsOneWidget);
+    expect(find.text('Industrial Engineering 33%'), findsOneWidget);
+    // The share bar is drawn: two 16 px slices, widest first.
     final slices = find.descendant(
       of: find.byKey(const ValueKey('major-shares-bar')),
       matching: find.byType(DecoratedBox),
     );
-    expect(slices, findsNWidgets(4));
+    expect(slices, findsNWidgets(2));
     final sizes = [
       for (final e in slices.evaluate())
         tester.getSize(find.byWidget(e.widget)),
     ];
     expect(sizes.every((s) => s.height == 16), isTrue);
-    expect(sizes.first.width, greaterThan(sizes.last.width * 5));
-    expect(find.text('Other 10%'), findsOneWidget);
+    expect(sizes.first.width, greaterThan(sizes.last.width * 1.8));
   });
 
   testWidgets('a prerequisite chip opens that course', (tester) async {
     await openCourse(tester);
     await tapText(tester, 'CS 204');
     expect(find.text('Advanced Programming'), findsOneWidget);
-    // CS 204 has no ratings in the placeholder data.
-    expect(find.textContaining('Not enough ratings yet'), findsOneWidget);
+    // No sample review is about CS 204.
+    expect(find.textContaining('No ratings yet'), findsOneWidget);
+    expect(find.text('Who takes it'), findsNothing);
     expect(find.text('Ratings'), findsNothing);
   });
 
@@ -184,6 +217,23 @@ void main() {
     await tester.pump();
     expect(find.text('Course saved.'), findsOneWidget);
     expect(find.byTooltip('Remove from saved'), findsOneWidget);
+  });
+
+  testWidgets('a saved course is still saved when the page opens again', (
+    tester,
+  ) async {
+    await openCourse(tester);
+    await tester.tap(find.byTooltip('Save course'));
+    await tester.pumpAndSettle();
+    await openCourse(tester);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Remove from saved'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Remove from saved'));
+    await tester.pumpAndSettle();
+    await openCourse(tester);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Save course'), findsOneWidget);
   });
 
   testWidgets('an unknown code says the course was not found', (tester) async {
@@ -230,13 +280,49 @@ void main() {
     expect(find.text('Who takes it'), findsNothing);
   });
 
+  testWidgets('a new review changes the ratings at once', (tester) async {
+    final reviews = _TestReviews();
+    await openCourse(tester, reviews: reviews);
+    reviews.add(
+      const Review(
+        id: 'new',
+        courseCode: 'CS 310',
+        term: 'Fall 2026',
+        instructor: 'Instructor A',
+        text: 'Hard but worth it.',
+        ratings: {
+          ReviewTopic.difficulty: 5,
+          ReviewTopic.instructor: 5,
+          ReviewTopic.attendance: 5,
+          ReviewTopic.workload: 5,
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('from 5 students'), findsOneWidget);
+    expect(find.text('3.8'), findsOneWidget); // (4 + 4 + 3 + 3 + 5) / 5
+  });
+
   testWidgets('Sections lists instructor ratings by term', (tester) async {
-    await openCourse(tester);
+    final reviews = _TestReviews();
+    // Scores only the instructor, so the course averages stay the same.
+    reviews.add(
+      const Review(
+        id: 'new',
+        courseCode: 'CS 310',
+        term: 'Spring 2026',
+        instructor: 'Instructor A',
+        text: 'Clear lectures.',
+        ratings: {ReviewTopic.instructor: 2},
+      ),
+    );
+    await openCourse(tester, reviews: reviews);
+    expect(find.text('from 4 students'), findsOneWidget);
     await tapText(tester, 'Sections');
     expect(find.text('Instructor rating by term'), findsOneWidget);
-    expect(find.text('Spring 2026, 12 ratings'), findsOneWidget);
-    expect(find.text('Spring 2025, 7 ratings'), findsOneWidget);
-    expect(find.text('3.4'), findsOneWidget);
+    expect(find.text('Spring 2026, 2 ratings'), findsOneWidget);
+    expect(find.text('3.5'), findsOneWidget); // (5 + 2) / 2
+    expect(find.text('Spring 2025, 1 rating'), findsOneWidget);
   });
 
   testWidgets('a course with no sections says so', (tester) async {

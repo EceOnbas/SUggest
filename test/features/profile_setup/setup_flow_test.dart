@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:suggest/app.dart';
 import 'package:suggest/core/widgets/app_back_button.dart';
 import 'package:suggest/core/widgets/step_progress_bar.dart';
+import 'package:suggest/features/home/catalog_repository.dart';
 import 'package:suggest/features/profile_setup/profile_intro_screen.dart';
 import 'package:suggest/features/shell/main_shell.dart';
 import 'package:suggest/services/auth_service.dart';
@@ -28,7 +29,13 @@ Future<FakeAuthService> openSetup(
     localPart: name,
     password: FakeAuthService.demoAccounts[name]!,
   );
-  await tester.pumpWidget(SUggestApp(auth: auth, catalog: catalog));
+  // The app's own catalog reads Firestore, which tests never touch.
+  final courses =
+      catalog ??
+      (CourseCatalog(
+        repository: const MockCatalogRepository(delay: Duration.zero),
+      )..load());
+  await tester.pumpWidget(SUggestApp(auth: auth, catalog: courses));
   await tester.pumpAndSettle();
   return auth;
 }

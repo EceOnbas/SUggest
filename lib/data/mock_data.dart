@@ -1,8 +1,10 @@
 import '../models/course.dart';
-import '../models/review.dart';
-import '../models/review_topic.dart';
 
-/// Placeholder data for Step 2. Firebase replaces it in Step 3.
+/// Fixed content the app picks from: terms, majors, universities and
+/// instructors. [courses] is only the starter list that
+/// [FirestoreCatalogRepository] uploads to an empty `courses` collection;
+/// the app reads the courses from Firestore. Ratings and reviews are not
+/// here either: they come from Firestore.
 ///
 /// Instructor names are placeholders ("Instructor A") on purpose: the app
 /// shows no real people until it reads the university schedule.
@@ -105,19 +107,6 @@ abstract final class MockData {
     syllabusTerm: 'Fall 2026',
     prerequisites: ['CS 204'],
     unlocks: ['CS 408', 'CS 412'],
-    ratings: CourseRatings(
-      difficulty: 3.6,
-      instructor: 4.0,
-      attendance: 2.1,
-      workload: 4.2,
-      count: 48,
-    ),
-    majorShares: [
-      MajorShare('Computer Science', 62),
-      MajorShare('Industrial Eng.', 16),
-      MajorShare('Electronics Eng.', 12),
-      MajorShare('Other', 10),
-    ],
     sections: [
       CourseSection(
         id: 'A',
@@ -134,26 +123,6 @@ abstract final class MockData {
         labId: 'B1',
         labTimes: 'Fri 10:40',
         crn: '10236',
-      ),
-    ],
-    instructorRatings: [
-      InstructorTermRating(
-        instructor: 'Instructor A',
-        term: 'Spring 2026',
-        rating: 4.2,
-        count: 12,
-      ),
-      InstructorTermRating(
-        instructor: 'Instructor A',
-        term: 'Fall 2025',
-        rating: 4.0,
-        count: 9,
-      ),
-      InstructorTermRating(
-        instructor: 'Instructor B',
-        term: 'Spring 2025',
-        rating: 3.4,
-        count: 7,
       ),
     ],
   );
@@ -192,54 +161,4 @@ abstract final class MockData {
     }
     return null;
   }
-
-  static const reviews = <Review>[
-    Review(
-      id: 'r1',
-      authorHandle: 'sakura_dev',
-      courseCode: 'CS 310',
-      term: 'Spring 2026',
-      instructor: 'Instructor A',
-      topics: [ReviewTopic.workload, ReviewTopic.attendance],
-      text:
-          'The team project is most of the grade, so pick your group '
-          'early. Labs are weekly and attendance is only taken in labs.',
-    ),
-    Review(
-      id: 'r2',
-      authorHandle: 'night_owl',
-      courseCode: 'CS 310',
-      term: 'Fall 2025',
-      instructor: 'Instructor A',
-      topics: [ReviewTopic.instructor, ReviewTopic.difficulty],
-      text:
-          'Clear lectures and fast answers on the forum. The exam asks you '
-          'to reason about state, not memorise widgets.',
-    ),
-    Review(
-      id: 'r3',
-      authorHandle: 'tulip_coder',
-      courseCode: 'CS 310',
-      term: 'Fall 2025',
-      instructor: 'Instructor B',
-      topics: [ReviewTopic.difficulty],
-      text:
-          'Hard if you have never built a UI. Start each project step the '
-          'week it is posted.',
-    ),
-    Review(
-      id: 'r4',
-      authorHandle: 'ferry_commuter',
-      courseCode: 'CS 310',
-      term: 'Spring 2025',
-      instructor: 'Instructor B',
-      topics: [ReviewTopic.attendance, ReviewTopic.workload],
-      text:
-          'Attendance counted in lectures too in this section. Workload '
-          'peaks in the last two project steps.',
-    ),
-  ];
-
-  static List<Review> reviewsFor(String courseCode) =>
-      reviews.where((r) => r.courseCode == courseCode).toList();
 }

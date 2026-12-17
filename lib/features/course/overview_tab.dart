@@ -27,8 +27,8 @@ class OverviewTab extends StatelessWidget {
       children: [
         if (ratings == null)
           const NoteBox.info(
-            'Not enough ratings yet. The averages appear once enough '
-            'students have rated this course.',
+            'No ratings yet. The averages appear once a student rates '
+            'this course in a review.',
           )
         else ...[
           Text(
@@ -40,7 +40,12 @@ class OverviewTab extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           _DifficultyBar(difficulty: ratings.difficulty),
           const SizedBox(height: AppSpacing.xl),
-          SectionHeading('Ratings', trailing: 'from ${ratings.count} students'),
+          SectionHeading(
+            'Ratings',
+            trailing: ratings.count == 1
+                ? 'from 1 student'
+                : 'from ${ratings.count} students',
+          ),
           const SizedBox(height: AppSpacing.md),
           _RatingsGrid(ratings: ratings),
         ],
@@ -89,7 +94,7 @@ class OverviewTab extends StatelessWidget {
           _MajorSharesLegend(shares: course.majorShares),
           const SizedBox(height: AppSpacing.md),
           Text(
-            'Anonymous totals. Hidden until enough students contribute.',
+            "Anonymous totals from the students' reviews.",
             style: AppTextStyles.caption,
           ),
         ],
