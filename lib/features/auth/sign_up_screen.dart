@@ -398,7 +398,7 @@ class _CommunityRules extends StatelessWidget {
     'Review only courses you took.',
     'Do not name students or TAs.',
     'No insults. Say what helped and what did not.',
-    'Reviews and posts are checked before they go public.',
+    'Admins remove reviews and posts that break these rules.',
   ];
 
   @override
