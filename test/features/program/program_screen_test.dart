@@ -14,6 +14,7 @@ import 'package:suggest/features/program/widgets/write_post_form.dart';
 import 'package:suggest/services/auth_service.dart';
 import 'package:suggest/services/course_catalog.dart';
 import 'package:suggest/services/fake_auth_service.dart';
+import 'package:suggest/services/review_repository.dart';
 
 const _me = FakeAuthService.showcaseAccount;
 
@@ -60,6 +61,8 @@ Future<void> _open(
             )..load(),
           ),
           ChangeNotifierProvider<ProgramPostStore>.value(value: store),
+          // Home lists the latest reviews.
+          Provider<ReviewRepository>.value(value: FakeReviewRepository()),
         ],
         child: MaterialApp(
           theme: AppTheme.light,
