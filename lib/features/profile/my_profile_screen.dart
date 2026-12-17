@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/routes/app_routes.dart';
 import '../../core/theme/app_colors.dart';
@@ -13,6 +14,7 @@ import '../../core/widgets/secondary_button.dart';
 import '../../core/widgets/state_views.dart';
 import '../../models/user_profile.dart';
 import '../../services/auth_service.dart';
+import '../../services/review_repository.dart';
 import 'edit_account_sheet.dart';
 import 'edit_academic_screen.dart';
 import 'models/my_course.dart';
@@ -124,22 +126,38 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
       AppToast.show(context, sent ? done : MyProfileScreen.offlineMessage);
     } on ProfileDetailsException catch (e) {
       if (mounted) AppToast.show(context, e.message, isError: true);
+    } on ReviewException catch (e) {
+      if (mounted) {
+        AppToast.show(
+          context,
+          'Your handle is changed, but your earlier reviews still show the '
+          'old one. ${e.message}',
+          isError: true,
+        );
+      }
     }
   }
 
-  /// The handle is saved by the sheet itself; the rest is saved here.
+  /// The handle is saved by the sheet itself; the rest is saved here. A
+  /// new handle is also put on the student's earlier reviews, so the
+  /// course pages show one handle for them.
   Future<void> _editAccount() async {
     if (!_detailsReady()) return;
-    final updated = await showEditAccountSheet(context, _account);
+    final before = _account;
+    final updated = await showEditAccountSheet(context, before);
     if (updated == null || !mounted) return;
-    await _saveDetails(
-      () => _store.saveContact(
+    final uid = _auth.uid;
+    final reviews = context.read<ReviewRepository>();
+    await _saveDetails(() async {
+      final saved = await _store.saveContact(
         fullName: updated.fullName,
         backupEmail: updated.backupEmail,
         phone: updated.phone,
-      ),
-      'Account details updated successfully.',
-    );
+      );
+      if (uid == null || updated.handle == before.handle) return saved;
+      final renamed = await reviews.changeAuthorHandle(uid, updated.handle);
+      return saved && renamed;
+    }, 'Account details updated successfully.');
   }
 
   /// Saves the programs, terms and exchanges back to the setup answers;
