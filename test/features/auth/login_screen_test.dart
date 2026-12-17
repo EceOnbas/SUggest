@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 
 import 'package:suggest/core/routes/app_routes.dart';
 import 'package:suggest/core/theme/app_theme.dart';
@@ -7,8 +8,10 @@ import 'package:suggest/core/widgets/app_back_button.dart';
 import 'package:suggest/features/auth/forgot_password_screen.dart';
 import 'package:suggest/features/auth/login_screen.dart';
 import 'package:suggest/features/auth/sign_up_screen.dart';
+import 'package:suggest/features/home/catalog_repository.dart';
 import 'package:suggest/features/profile_setup/profile_intro_screen.dart';
 import 'package:suggest/services/auth_service.dart';
+import 'package:suggest/services/course_catalog.dart';
 import 'package:suggest/services/fake_auth_service.dart';
 
 final _demoName = FakeAuthService.demoAccounts.keys.first;
@@ -21,11 +24,16 @@ Future<void> _open(WidgetTester tester, {Size size = const Size(390, 844)}) {
   return tester.pumpWidget(
     AuthScope(
       service: FakeAuthService(delay: Duration.zero),
-      child: MaterialApp(
-        theme: AppTheme.light,
-        initialRoute: AppRoutes.login,
-        routes: AppRoutes.table,
-        onGenerateRoute: AppRoutes.onGenerateRoute,
+      child: ChangeNotifierProvider<CourseCatalog>(
+        create: (_) => CourseCatalog(
+          repository: const MockCatalogRepository(delay: Duration.zero),
+        )..load(),
+        child: MaterialApp(
+          theme: AppTheme.light,
+          initialRoute: AppRoutes.login,
+          routes: AppRoutes.table,
+          onGenerateRoute: AppRoutes.onGenerateRoute,
+        ),
       ),
     ),
   );
