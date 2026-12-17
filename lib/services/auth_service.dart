@@ -119,8 +119,8 @@ abstract final class HandleRules {
 
 /// Sign-in, sign-up, verification and the private profile.
 ///
-/// In Step 2 the app uses [FakeAuthService]; Step 3 adds a Firebase
-/// version of this same class. Emails are always the part before the @,
+/// The app uses [FirebaseAuthService]; tests use [FakeAuthService], so
+/// they never touch Firebase. Emails are always the part before the @,
 /// because the @sabanciuniv.edu ending is fixed.
 abstract class AuthService extends ChangeNotifier {
   AuthStatus get status;

@@ -67,13 +67,44 @@ Firebase Authentication (email and password) and Cloud Firestore.
 
 ### Signing in
 
-Firebase sign-in is being added in Step 3. Until it is ready, the app signs in
-with the demo service in `lib/services/fake_auth_service.dart`:
+Sign-in uses Firebase Authentication with email and password.
 
-- **Create account** works with any name before `@sabanciuniv.edu`. On "Check your inbox", the first "I've verified" says "Not verified yet" and the second one passes, so both states can be seen.
-- Ready-made demo accounts are listed in `lib/services/fake_auth_service.dart` (`demoAccounts`):
-  - `demo.student` / `sakura2026`: an empty account, like a new student's.
-  - `deniz.yilmaz` / `sakura2026`: a full showcase profile with courses taken, an exchange and two reviews, to see My Profile and My Courses filled in.
+- **Create account** needs a real `@sabanciuniv.edu` address, because
+  Firebase sends a verification link to it. The app opens only after the
+  link is tapped and "I've verified" is pressed on "Check your inbox".
+- **Test account:** its email and password are in the project report
+  (`CS310_Group3_Step3.pdf`), not in this public repository.
+- **Admin page:** a user is an admin when the `admins` collection in
+  Firestore has a document whose id is their uid. Add one from the
+  Firebase console (Firestore Database → `admins` → Add document).
+- Students stay signed in after closing the app, and **Log out** is on
+  My Profile.
+
+### Firestore data
+
+| Collection | What it holds |
+| --- | --- |
+| `users` | each student's username and profile: major, class year, courses taken, exchange; readable only by them |
+| `profileDetails` | private full name, contact details and graduation, readable only by them |
+| `handles` | usernames, so no two students share one |
+| `courses` | the course catalog: codes, titles, credits, sections; anyone can read it |
+| `reviews` | course reviews with their 1–5 scores; course ratings and "Who takes it" are worked out from them |
+| `programPosts`, `programs` | Program posts and the programs they belong to |
+| `exchangePosts`, `exchangeDestinations` | exchange posts and destinations |
+| `admins` | uids of the admins |
+
+When `courses` is empty, the first signed-in student's app uploads the
+starter courses from `lib/data/mock_data.dart`, so a new Firebase project
+needs no manual setup.
+
+### Saved on the phone
+
+These use **Shared Preferences**, so they are still there after the app is
+closed and opened again. Each signed-in student has their own copy.
+
+- Saved courses (the bookmark on the course page)
+- Recent searches on the Courses tab
+- The last map shown on the Exchange page (Erasmus or world)
 
 ## 🗂 Project structure
 
@@ -86,13 +117,16 @@ lib/
     art/                  the sakura branch and the Onigiri mascot
     routes/               every route name in one place
   models/                 Course, Review, UserProfile
-  data/                   placeholder data and the course repository
-  services/               sign-in, the shared course catalog and the review repository
+  data/                   fixed content: the starter courses, terms, majors, instructors
+  services/               Firebase sign-in, the shared course catalog and the review repository
   features/
     auth/                 Welcome, Log in, Create account, Check your inbox, Forgot password
     profile_setup/        the four profile setup steps
     course/               course page: Overview, Sections, Reviews
     home/, community/, profile/, shell/   bottom bar tabs
+    program/, exchange/   program posts, exchange map and posts
+    admin/                admin page for removing reviews and posts
+    dev/                  widget gallery (development only)
 assets/
   fonts/                  Schibsted Grotesk (SIL Open Font License, see OFL.txt)
   images/                 Onigiri mascot (local images)
