@@ -59,9 +59,12 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
   bool get _editing => _existing != null;
   bool _started = false;
 
-  /// The courses already reviewed when the screen opened. Kept fixed, so
-  /// the form does not change under the user after Submit saves.
+  /// The courses already reviewed. Follows the student's reviews until
+  /// Submit, so the form does not change under the user while it saves.
   Set<String> _reviewed = const {};
+
+  /// True once the student has changed something in the form.
+  bool _touched = false;
 
   /// True while Submit is saving.
   bool _saving = false;
@@ -76,20 +79,31 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
   /// Errors only show once the user has tried to submit.
   bool _triedToSubmit = false;
 
-  /// Fills in the form once the student's reviews have loaded.
-  void _start(MyReviews reviews) {
-    if (_started) return;
-    _started = true;
+  /// Fills in the form once the student's reviews have loaded, and keeps
+  /// up with reviews that arrive later. The first list can be an old copy
+  /// saved on the phone, so a review written on another device may only
+  /// show up in the next one.
+  void _follow(MyReviews reviews) {
+    if (_saving || (_started && _editing)) return;
     _reviewed = reviews.courseCodes;
+    // Never replace what the student is typing.
+    if (_started && _touched) return;
     final existing = widget.existing ?? reviews.forCourse(widget.courseCode);
+    if (!_started) _code = widget.courseCode;
+    _started = true;
+    if (existing == null) return;
     _existing = existing;
-    _code = existing?.courseCode ?? widget.courseCode;
-    if (existing != null) {
-      _scores.addAll(existing.ratings);
-      _tags.addAll(existing.tags);
-      _feedback.text = existing.feedback;
-    }
+    _code = existing.courseCode;
+    _scores.addAll(existing.ratings);
+    _tags.addAll(existing.tags);
+    _feedback.text = existing.feedback;
   }
+
+  /// Applies a [change] the student made in the form.
+  void _change(VoidCallback change) => setState(() {
+    change();
+    _touched = true;
+  });
 
   @override
   void dispose() {
@@ -182,7 +196,7 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
   Widget build(BuildContext context) {
     return MyReviewsBuilder(
       builder: (context, reviews) {
-        if (reviews.list != null) _start(reviews);
+        if (reviews.list != null) _follow(reviews);
         return Scaffold(
           body: SafeArea(
             child: SingleChildScrollView(
@@ -277,6 +291,7 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
       course = null;
     }
     final choices = existing == null ? open : [?course];
+    final alreadyReviewed = existing == null && _reviewed.contains(_code);
     final term = course?.term ?? existing?.term ?? '';
     final instructor = course?.instructor ?? existing?.instructor ?? '';
     final labels = {for (final c in choices) c.code: c.label};
@@ -310,10 +325,13 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
                             'review a different course, start a new review.'
                       : 'Only your courses that are not reviewed yet are '
                             'listed.',
-                  errorText: _triedToSubmit && course == null
+                  errorText: alreadyReviewed
+                      ? 'You already reviewed $_code. Edit that review on '
+                            'My Profile.'
+                      : _triedToSubmit && course == null
                       ? 'Choose one of your courses to review.'
                       : null,
-                  onChanged: (code) => setState(() => _code = code),
+                  onChanged: (code) => _change(() => _code = code),
                 ),
               if (existing == null)
                 Align(
@@ -362,7 +380,7 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
                   topic: topic,
                   score: _scores[topic],
                   showError: _triedToSubmit,
-                  onChanged: (score) => setState(() => _scores[topic] = score),
+                  onChanged: (score) => _change(() => _scores[topic] = score),
                 ),
               ],
             ],
@@ -392,7 +410,7 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
               AppChip(
                 label: topic.label,
                 selected: _tags.contains(topic),
-                onTap: () => setState(() {
+                onTap: () => _change(() {
                   if (!_tags.remove(topic)) _tags.add(topic);
                 }),
               ),
@@ -405,6 +423,7 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
           label: 'Written Feedback',
           child: TextField(
             controller: _feedback,
+            onChanged: (_) => _change(() {}),
             minLines: 4,
             maxLines: 8,
             keyboardType: TextInputType.multiline,
