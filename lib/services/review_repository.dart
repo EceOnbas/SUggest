@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../features/profile/models/my_review.dart';
 import '../models/review.dart';
+import 'sync_status.dart';
 
 /// Where every screen reads and saves course reviews. Screens get it
 /// with `context.read<ReviewRepository>()` and never talk to Firestore
@@ -15,7 +16,7 @@ import '../models/review.dart';
 abstract interface class ReviewRepository {
   /// The repository the app uses: Firestore. Tests pass a
   /// [FakeReviewRepository] instead.
-  factory ReviewRepository() = FirestoreReviewRepository;
+  factory ReviewRepository({SyncStatus? status}) = FirestoreReviewRepository;
 
   /// Reviews of one course, newest first. Used by the course page.
   Stream<List<Review>> watchCourseReviews(String courseCode);
@@ -93,7 +94,11 @@ class ReviewException implements Exception {
 /// Queries filter with `where` only and sort in Dart: `where` together
 /// with `orderBy` would need a composite index.
 class FirestoreReviewRepository implements ReviewRepository {
-  FirestoreReviewRepository({this.firestore});
+  FirestoreReviewRepository({this.firestore, SyncStatus? status})
+    : _status = status ?? SyncStatus();
+
+  /// Told whether the lists come from the server or from the phone.
+  final SyncStatus _status;
 
   /// For tests; null uses the app's default Firestore.
   final FirebaseFirestore? firestore;
@@ -159,21 +164,28 @@ class FirestoreReviewRepository implements ReviewRepository {
   }
 
   /// Sends the documents of [query] as [T]s, newest first, again after
-  /// every change. A failure ends the stream with a [ReviewException].
+  /// every change. Offline, Firestore sends the copy saved on the phone,
+  /// and the server's list once the connection is back. A failure becomes
+  /// a [ReviewException].
   Stream<List<T>> _watch<T>(
     Query<Map<String, dynamic>> Function() query,
     T Function(QueryDocumentSnapshot<Map<String, dynamic>> doc) convert,
-  ) async* {
-    try {
-      await for (final snapshot in query().snapshots()) {
+  ) => _status
+      .track(
+        // Metadata changes say when a list goes from saved to live.
+        () => query().snapshots(includeMetadataChanges: true),
+        fromCache: (snapshot) => snapshot.metadata.isFromCache,
+      )
+      .map((snapshot) {
         final docs = [...snapshot.docs]
           ..sort((a, b) => _changed(b).compareTo(_changed(a)));
-        yield [for (final doc in docs) convert(doc)];
-      }
-    } on FirebaseException catch (e) {
-      throw _problem(e, 'load the reviews');
-    }
-  }
+        return [for (final doc in docs) convert(doc)];
+      })
+      .handleError(
+        (Object e) =>
+            throw _problem(e as FirebaseException, 'load the reviews'),
+        test: (e) => e is FirebaseException,
+      );
 
   static DateTime _changed(QueryDocumentSnapshot<Map<String, dynamic>> doc) =>
       _toMyReview(doc).lastChanged;

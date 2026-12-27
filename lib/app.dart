@@ -4,14 +4,22 @@ import 'package:provider/provider.dart';
 import 'core/routes/app_routes.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/dismiss_keyboard_on_tap.dart';
+import 'core/widgets/offline_banner.dart';
 import 'features/profile/my_profile_store.dart';
 import 'features/program/program_post_store.dart';
 import 'services/auth_service.dart';
 import 'services/course_catalog.dart';
 import 'services/review_repository.dart';
+import 'services/sync_status.dart';
 
 class SUggestApp extends StatelessWidget {
-  const SUggestApp({super.key, required this.auth, this.catalog, this.reviews});
+  const SUggestApp({
+    super.key,
+    required this.auth,
+    this.catalog,
+    this.reviews,
+    this.syncStatus,
+  });
 
   /// Sign-in for the whole app: FakeAuthService until Firebase sign-in
   /// is ready.
@@ -21,6 +29,7 @@ class SUggestApp extends StatelessWidget {
   /// ones.
   final CourseCatalog? catalog;
   final ReviewRepository? reviews;
+  final SyncStatus? syncStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -29,11 +38,15 @@ class SUggestApp extends StatelessWidget {
       service: auth,
       child: MultiProvider(
         providers: [
+          ChangeNotifierProvider<SyncStatus>(
+            create: (_) => syncStatus ?? SyncStatus(),
+          ),
           ChangeNotifierProvider<CourseCatalog>(
             create: (_) => catalog ?? (CourseCatalog()..load()),
           ),
           Provider<ReviewRepository>(
-            create: (_) => reviews ?? ReviewRepository(),
+            create: (context) =>
+                reviews ?? ReviewRepository(status: context.read<SyncStatus>()),
           ),
           ChangeNotifierProvider<MyProfileStore>.value(
             value: MyProfileStore.instance,
@@ -50,8 +63,12 @@ class SUggestApp extends StatelessWidget {
           routes: AppRoutes.table,
           onGenerateRoute: AppRoutes.onGenerateRoute,
           // Tapping empty space closes the keyboard on every screen.
-          builder: (context, child) =>
-              DismissKeyboardOnTap(child: child ?? const SizedBox.shrink()),
+          // The banner above them says when the data may be old.
+          builder: (context, child) => OfflineBanner(
+            child: DismissKeyboardOnTap(
+              child: child ?? const SizedBox.shrink(),
+            ),
+          ),
         ),
       ),
     );
