@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../services/cached_load.dart';
 import 'models/profile_details.dart';
 
 /// Where My Profile loads and saves a student's contact details and
@@ -14,7 +15,8 @@ abstract class ProfileDetailsRepository {
   factory ProfileDetailsRepository() = FirestoreProfileDetailsRepository;
 
   /// The saved details of [uid], or empty details when nothing is saved
-  /// yet. Throws a [ProfileDetailsException] when they cannot be loaded.
+  /// yet. Offline it gives the copy saved on the phone. Throws a
+  /// [ProfileDetailsException] when there is none, or loading is refused.
   Future<MyProfileData> load(String uid);
 
   /// Saves [details] as [uid]'s. Returns true when the server has them,
@@ -53,7 +55,12 @@ class FirestoreProfileDetailsRepository implements ProfileDetailsRepository {
   @override
   Future<MyProfileData> load(String uid) async {
     try {
-      final snapshot = await _doc(uid).get().timeout(offlineWait);
+      final snapshot = await loadOrCached(
+        server: () => _doc(uid).get(const GetOptions(source: Source.server)),
+        cache: () => _doc(uid).get(const GetOptions(source: Source.cache)),
+        isOffline: (e) => e is FirebaseException && e.code == 'unavailable',
+        limit: offlineWait,
+      );
       return MyProfileData.fromMap(snapshot.data());
     } on TimeoutException {
       throw const ProfileDetailsException(

@@ -58,6 +58,16 @@ class MyProfileStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Loads the same account again in the background, for example when the
+  /// connection is back. What is on screen stays until the new details
+  /// arrive, and stays if they don't.
+  void refresh() {
+    final uid = _uid;
+    if (uid == null || loading) return;
+    if (_details == null) return retry();
+    _load(uid, ++_loadNumber);
+  }
+
   void _start() {
     final number = ++_loadNumber;
     _details = null;
@@ -83,6 +93,7 @@ class MyProfileStore extends ChangeNotifier {
           : const ProfileDetailsException("Couldn't load your details.");
     }
     if (number != _loadNumber) return;
+    if (error != null && _details != null) return;
     _details = details;
     _error = error;
     notifyListeners();
@@ -120,6 +131,8 @@ class MyProfileStore extends ChangeNotifier {
       );
     }
     final after = change(before);
+    // A refresh that started before this change must not undo it.
+    _loadNumber++;
     _details = after;
     notifyListeners();
     try {

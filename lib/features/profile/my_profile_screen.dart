@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -15,6 +17,7 @@ import '../../core/widgets/state_views.dart';
 import '../../models/user_profile.dart';
 import '../../services/auth_service.dart';
 import '../../services/review_repository.dart';
+import '../../services/sync_status.dart';
 import 'edit_account_sheet.dart';
 import 'edit_academic_screen.dart';
 import 'models/my_course.dart';
@@ -60,6 +63,16 @@ class MyProfileScreen extends StatefulWidget {
 class _MyProfileScreenState extends State<MyProfileScreen> {
   final _search = TextEditingController();
   final _store = MyProfileStore.instance;
+  bool _wasOffline = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Reviews update themselves; the details load again once back online.
+    final offline = context.watch<SyncStatus?>()?.offline ?? false;
+    if (_wasOffline && !offline) scheduleMicrotask(_store.refresh);
+    _wasOffline = offline;
+  }
 
   @override
   void dispose() {
