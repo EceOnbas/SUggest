@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:suggest/core/routes/app_routes.dart';
 import 'package:suggest/core/theme/app_theme.dart';
@@ -63,6 +64,8 @@ Future<FakeAuthService> openProfile(
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   }
+  // Review drafts are kept in memory too, never on the disk.
+  SharedPreferences.setMockInitialValues({});
   // Each test starts from the account's saved data, kept in memory,
   // never in Firebase.
   testDetails = details ?? FakeProfileDetailsRepository();
