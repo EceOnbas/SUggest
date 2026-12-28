@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -12,6 +14,7 @@ import '../../core/widgets/app_dropdown_field.dart';
 import '../../core/widgets/app_text_field.dart';
 import '../../core/widgets/app_toast.dart';
 import '../../core/widgets/field_error.dart';
+import '../../core/widgets/note_box.dart';
 import '../../core/widgets/primary_button.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/text_link.dart';
@@ -20,6 +23,7 @@ import '../../services/auth_service.dart';
 import '../../services/review_repository.dart';
 import 'models/my_course.dart';
 import 'models/my_review.dart';
+import 'review_drafts.dart';
 import 'widgets/my_reviews_builder.dart';
 import 'widgets/rating_row.dart';
 
@@ -28,7 +32,8 @@ import 'widgets/rating_row.dart';
 /// Only courses on My Courses can be reviewed, once each. Picking one
 /// fills in its term and instructor from My Courses; they cannot be
 /// changed here. All four ratings are needed; tags and written feedback
-/// are optional. Submit saves through the `ReviewRepository`.
+/// are optional. Submit saves through the `ReviewRepository`. A new
+/// review that is not submitted yet is kept in [ReviewDrafts].
 ///
 /// Open it with `Navigator.pushNamed(context, AppRoutes.writeReview)`.
 /// As `arguments`, pass the [MyReview] to edit, or a course code such as
@@ -36,12 +41,20 @@ import 'widgets/rating_row.dart';
 /// and a course not on My Courses asks to add it first. It returns the
 /// saved [MyReview], or null when closed.
 class WriteReviewScreen extends StatefulWidget {
-  const WriteReviewScreen({super.key, this.existing, this.courseCode});
+  const WriteReviewScreen({
+    super.key,
+    this.existing,
+    this.courseCode,
+    this.drafts = const ReviewDrafts(),
+  });
 
   final MyReview? existing;
 
   /// The course to start with, for example "CS 310".
   final String? courseCode;
+
+  /// Where an unfinished review is kept.
+  final ReviewDrafts drafts;
 
   /// Shown when Submit finds no connection.
   static const offlineMessage =
@@ -66,6 +79,30 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
   /// True once the student has changed something in the form.
   bool _touched = false;
 
+  /// The signed-in student, whose draft this is.
+  String? _uid;
+  ReviewDraft? _draft;
+  bool _draftLoaded = false;
+
+  /// True while the form shows a draft from an earlier visit.
+  bool _restored = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _uid = context.read<AuthService>().uid;
+    _loadDraft();
+  }
+
+  Future<void> _loadDraft() async {
+    final draft = await widget.drafts.load(_uid);
+    if (!mounted) return;
+    setState(() {
+      _draft = draft;
+      _draftLoaded = true;
+    });
+  }
+
   /// True while Submit is saving.
   bool _saving = false;
 
@@ -89,9 +126,13 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
     // Never replace what the student is typing.
     if (_started && _touched) return;
     final existing = widget.existing ?? reviews.forCourse(widget.courseCode);
-    if (!_started) _code = widget.courseCode;
+    final first = !_started;
+    if (first) _code = widget.courseCode;
     _started = true;
-    if (existing == null) return;
+    if (existing == null) {
+      if (first) _restoreDraft();
+      return;
+    }
     _existing = existing;
     _code = existing.courseCode;
     _scores.addAll(existing.ratings);
@@ -99,11 +140,60 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
     _feedback.text = existing.feedback;
   }
 
-  /// Applies a [change] the student made in the form.
-  void _change(VoidCallback change) => setState(() {
-    change();
+  /// Continues the saved draft, unless the screen was opened for another
+  /// course or the draft's course has been reviewed since.
+  void _restoreDraft() {
+    final draft = _draft;
+    if (draft == null) return;
+    if (_reviewed.contains(draft.courseCode)) {
+      unawaited(widget.drafts.clear(_uid));
+      return;
+    }
+    if (widget.courseCode != null && widget.courseCode != draft.courseCode) {
+      return;
+    }
+    _code = draft.courseCode;
+    _scores.addAll(draft.scores);
+    _tags.addAll(draft.tags);
+    _feedback.text = draft.feedback;
     _touched = true;
-  });
+    _restored = true;
+  }
+
+  /// Applies a [change] the student made in the form and keeps it as the
+  /// draft of a new review.
+  void _change(VoidCallback change) {
+    setState(() {
+      change();
+      _touched = true;
+    });
+    if (_editing || _saving) return;
+    unawaited(
+      widget.drafts.save(
+        _uid,
+        ReviewDraft(
+          courseCode: _code,
+          scores: {..._scores},
+          tags: [..._tags],
+          feedback: _feedback.text,
+        ),
+      ),
+    );
+  }
+
+  /// Throws the restored draft away and empties the form.
+  void _startOver() {
+    setState(() {
+      _code = widget.courseCode;
+      _scores.clear();
+      _tags.clear();
+      _feedback.clear();
+      _touched = false;
+      _restored = false;
+      _triedToSubmit = false;
+    });
+    unawaited(widget.drafts.clear(_uid));
+  }
 
   @override
   void dispose() {
@@ -181,6 +271,9 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
       AppToast.show(context, e.message, isError: true);
       return;
     }
+    // Posted, or kept by Firestore until online: no draft needed. Editing
+    // an old review leaves the draft of a new one alone.
+    if (existing == null) unawaited(widget.drafts.clear(uid));
     if (!mounted) return;
     if (sent) {
       Navigator.pop(context, review);
@@ -196,7 +289,7 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
   Widget build(BuildContext context) {
     return MyReviewsBuilder(
       builder: (context, reviews) {
-        if (reviews.list != null) _follow(reviews);
+        if (reviews.list != null && _draftLoaded) _follow(reviews);
         return Scaffold(
           body: SafeArea(
             child: SingleChildScrollView(
@@ -299,6 +392,14 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_restored && existing == null) ...[
+          const NoteBox.info('We kept the review you started earlier.'),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextLink(label: 'Start over', onPressed: _startOver),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         AppCard(
           outlined: true,
           child: Column(
