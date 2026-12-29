@@ -136,7 +136,7 @@ class ProgramPostStore extends ChangeNotifier {
   // these methods do not change them. They throw [ProgramPostException]
   // when Firestore refuses.
 
-  Future<void> add({
+  Future<bool> add({
     required String programName,
     required String topic,
     required String text,
@@ -156,7 +156,7 @@ class ProgramPostStore extends ChangeNotifier {
     ),
   );
 
-  Future<void> edit(
+  Future<bool> edit(
     ProgramPost post, {
     required String topic,
     required String text,
@@ -164,7 +164,7 @@ class ProgramPostStore extends ChangeNotifier {
     post.copyWith(topic: topic, text: text, edited: DateTime.now()),
   );
 
-  Future<void> remove(String id) => _postRepository.delete(id);
+  Future<bool> remove(String id) => _postRepository.delete(id);
 
   // Admin
 

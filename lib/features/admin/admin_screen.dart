@@ -143,8 +143,13 @@ class _AdminScreenState extends State<AdminScreen> {
     );
     if (!confirmed || !mounted) return;
     try {
-      await store.remove(post.id);
-      if (mounted) AppToast.show(context, 'Post deleted.');
+      // False means offline: Firestore deletes it once online.
+      final online = await store.remove(post.id);
+      if (!mounted) return;
+      AppToast.show(
+        context,
+        online ? 'Post deleted.' : 'Post deleted. It syncs when online.',
+      );
     } on ProgramPostException catch (e) {
       if (mounted) AppToast.show(context, e.message, isError: true);
     }

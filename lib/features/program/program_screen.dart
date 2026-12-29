@@ -77,6 +77,7 @@ class _ProgramScreenState extends State<ProgramScreen> {
         authorHandle: auth.handle,
       ),
       done: 'Your post is shared.',
+      offline: 'Saved on your phone. It will be shared when you are online.',
     );
   }
 
@@ -93,6 +94,7 @@ class _ProgramScreenState extends State<ProgramScreen> {
     await _run(
       () => store.edit(post, topic: draft.topic, text: draft.text),
       done: 'Your post is updated.',
+      offline: 'Saved on your phone. It will be updated when you are online.',
     );
   }
 
@@ -106,17 +108,23 @@ class _ProgramScreenState extends State<ProgramScreen> {
       destructive: true,
     );
     if (!confirmed || !mounted) return;
-    await _run(() => store.remove(post.id), done: 'Post deleted.');
+    await _run(
+          () => store.remove(post.id),
+      done: 'Post deleted.',
+      offline: 'Post deleted. It syncs when online.',
+    );
   }
 
-  /// Runs a save or delete and shows how it went.
+  /// Runs a save or delete and shows how it went: [done] when the server
+  /// has it, [offline] when it is waiting for a connection.
   Future<void> _run(
-    Future<void> Function() action, {
-    required String done,
-  }) async {
+      Future<bool> Function() action, {
+        required String done,
+        required String offline,
+      }) async {
     try {
-      await action();
-      if (mounted) AppToast.show(context, done);
+      final online = await action();
+      if (mounted) AppToast.show(context, online ? done : offline);
     } on ProgramPostException catch (e) {
       if (mounted) AppToast.show(context, e.message, isError: true);
     }

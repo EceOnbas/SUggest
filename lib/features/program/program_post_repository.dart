@@ -15,9 +15,11 @@ abstract interface class ProgramPostRepository {
   Stream<List<ProgramPost>> watchAll();
 
   /// Saves a new post when [post] has no id, otherwise replaces it.
-  Future<void> save(ProgramPost post);
+  /// True when the server has it, false when it waits for a connection.
+  Future<bool> save(ProgramPost post);
 
-  Future<void> delete(String id);
+  /// Deletes a post. True and false mean the same as in [save].
+  Future<bool> delete(String id);
 }
 
 /// Why a post or program could not be loaded, saved or deleted, in
@@ -66,26 +68,30 @@ class FirestoreProgramPostRepository implements ProgramPostRepository {
   }
 
   @override
-  Future<void> save(ProgramPost post) async {
+  Future<bool> save(ProgramPost post) async {
     try {
       if (post.id.isEmpty) {
         await _posts.add(post.toMap()).timeout(offlineWait);
       } else {
         await _posts.doc(post.id).set(post.toMap()).timeout(offlineWait);
       }
+      return true;
     } on TimeoutException {
       // Offline: Firestore already shows the post and sends it later.
+      return false;
     } on FirebaseException catch (e) {
       throw _problem(e, 'save the post');
     }
   }
 
   @override
-  Future<void> delete(String id) async {
+  Future<bool> delete(String id) async {
     try {
       await _posts.doc(id).delete().timeout(offlineWait);
+      return true;
     } on TimeoutException {
       // Offline: Firestore already hides the post and deletes it later.
+      return false;
     } on FirebaseException catch (e) {
       throw _problem(e, 'delete the post');
     }
@@ -113,6 +119,9 @@ class FakeProgramPostRepository implements ProgramPostRepository {
   );
   int _nextId = 1;
 
+  /// Tests set this to false to act like a phone without a connection.
+  bool online = true;
+
   @override
   Stream<List<ProgramPost>> watchAll() => Stream.multi((controller) {
     controller.add(_newestFirst());
@@ -121,17 +130,18 @@ class FakeProgramPostRepository implements ProgramPostRepository {
   });
 
   @override
-  Future<void> save(ProgramPost post) async {
+  Future<bool> save(ProgramPost post) async {
     final id = post.id.isEmpty ? 'fake${_nextId++}' : post.id;
     _posts[id] = ProgramPost.fromMap(post.toMap(), id: id);
     _changes.add(null);
+    return online;
   }
 
   @override
-  Future<void> delete(String id) async {
+  Future<bool> delete(String id) async {
     if (_posts.remove(id) != null) _changes.add(null);
+    return online;
   }
-
   List<ProgramPost> _newestFirst() =>
       _posts.values.toList()..sort((a, b) => b.posted.compareTo(a.posted));
 }
