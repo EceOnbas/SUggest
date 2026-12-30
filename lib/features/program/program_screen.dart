@@ -109,7 +109,7 @@ class _ProgramScreenState extends State<ProgramScreen> {
     );
     if (!confirmed || !mounted) return;
     await _run(
-          () => store.remove(post.id),
+      () => store.remove(post.id),
       done: 'Post deleted.',
       offline: 'Post deleted. It syncs when online.',
     );
@@ -118,10 +118,10 @@ class _ProgramScreenState extends State<ProgramScreen> {
   /// Runs a save or delete and shows how it went: [done] when the server
   /// has it, [offline] when it is waiting for a connection.
   Future<void> _run(
-      Future<bool> Function() action, {
-        required String done,
-        required String offline,
-      }) async {
+    Future<bool> Function() action, {
+    required String done,
+    required String offline,
+  }) async {
     try {
       final online = await action();
       if (mounted) AppToast.show(context, online ? done : offline);

@@ -142,6 +142,7 @@ class FakeProgramPostRepository implements ProgramPostRepository {
     if (_posts.remove(id) != null) _changes.add(null);
     return online;
   }
+
   List<ProgramPost> _newestFirst() =>
       _posts.values.toList()..sort((a, b) => b.posted.compareTo(a.posted));
 }
