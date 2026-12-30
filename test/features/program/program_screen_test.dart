@@ -36,6 +36,7 @@ Future<void> _open(
   String route, {
   List<ProgramPost>? posts,
   Size size = const Size(390, 844),
+  bool online = true,
 }) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
@@ -46,7 +47,8 @@ Future<void> _open(
     password: FakeAuthService.demoAccounts[_me]!,
   );
   final store = ProgramPostStore(
-    posts: FakeProgramPostRepository(posts ?? ProgramMockData.posts),
+    posts: FakeProgramPostRepository(posts ?? ProgramMockData.posts)
+      ..online = online,
     programs: FakeProgramRepository(programs: ProgramMockData.starterPrograms),
   );
   addTearDown(store.dispose);
@@ -155,5 +157,37 @@ void main() {
     await _open(tester, AppRoutes.program, size: const Size(320, 568));
     await _tap(tester, find.text('Posts (2)'));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an offline edit says it is waiting for a connection', (
+    tester,
+  ) async {
+    await _open(tester, AppRoutes.program, posts: [_myPost], online: false);
+    await _tap(tester, find.text('Posts (1)'));
+    await _tap(tester, find.byTooltip('Edit post'));
+    await tester.enterText(
+      find.byType(TextField).last,
+      'Start the projects early and go to the office hours.',
+    );
+    await _tap(tester, find.text('Save'));
+    await _tap(tester, find.text('Save').last); // The confirm dialog.
+
+    expect(
+      find.text('Saved on your phone. It will be updated when you are online.'),
+      findsOneWidget,
+    );
+    expect(find.text('Your post is updated.'), findsNothing);
+  });
+
+  testWidgets('an offline delete says it is waiting for a connection', (
+    tester,
+  ) async {
+    await _open(tester, AppRoutes.program, posts: [_myPost], online: false);
+    await _tap(tester, find.text('Posts (1)'));
+    await _tap(tester, find.byTooltip('Delete post'));
+    await _tap(tester, find.text('Delete'));
+
+    expect(find.text('Post deleted. It syncs when online.'), findsOneWidget);
+    expect(find.text('Post deleted.'), findsNothing);
   });
 }
