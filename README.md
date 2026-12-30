@@ -28,8 +28,8 @@ This project was developed by Group 3:
    flutter pub get
    ```
 
-4. Start an Android emulator or an iOS simulator, then run the app (it
-   needs internet, because the data is in Firebase):
+4. Start an Android emulator or an iOS simulator, then run the app (the
+   first start and sign-in need internet, because the data is in Firebase):
 
    ```bash
    flutter run
@@ -41,6 +41,19 @@ To run the tests:
 flutter test
 ```
 
+The tests use fake repositories, so they need no internet and no Firebase
+account.
+
+To build the release APK:
+
+```bash
+flutter build apk --release
+```
+
+The APK is saved as `build/app/outputs/flutter-apk/app-release.apk`. The
+finished build is on the
+[Releases page](https://github.com/EceOnbas/SUggest/releases) as **v1.0**.
+
 ### Firebase
 
 The app uses the Firebase project **`suggest-df765`** on the free Spark plan:
@@ -48,9 +61,9 @@ Firebase Authentication (email and password) and Cloud Firestore.
 
 - The config files are already in the repository, so `flutter pub get` and
   `flutter run` are enough. They are not secret: they only name the project.
-  - `lib/firebase_options.dart` (Android and iOS)
-  - `android/app/google-services.json`
-  - `firebase.json`
+    - `lib/firebase_options.dart` (Android and iOS)
+    - `android/app/google-services.json`
+    - `firebase.json`
 - To regenerate them (only when the Firebase apps change):
 
   ```bash
@@ -73,7 +86,7 @@ Sign-in uses Firebase Authentication with email and password.
   Firebase sends a verification link to it. The app opens only after the
   link is tapped and "I've verified" is pressed on "Check your inbox".
 - **Test account:** its email and password are in the project report
-  (`CS310_Group3_Step3.pdf`), not in this public repository.
+  (`CS310_Group3_Step5.pdf`), not in this public repository.
 - **Admin page:** a user is an admin when the `admins` collection in
   Firestore has a document whose id is their uid. Add one from the
   Firebase console (Firestore Database → `admins` → Add document).
@@ -100,11 +113,32 @@ needs no manual setup.
 ### Saved on the phone
 
 These use **Shared Preferences**, so they are still there after the app is
-closed and opened again. Each signed-in student has their own copy.
+closed and opened again. Missing or invalid saved data is ignored.
 
-- Saved courses (the bookmark on the course page)
-- Recent searches on the Courses tab
-- The last map shown on the Exchange page (Erasmus or world)
+- Saved courses (the bookmark on the course page), separate for each student
+- Recent searches on the Courses tab, separate for each student
+- An unfinished review, separate for each student, until it is submitted
+- The last map shown on the Exchange page (Erasmus or world), shared by
+  everyone who uses the phone
+
+### Without a connection
+
+Firestore's offline persistence keeps the data that was already loaded.
+
+- Courses, reviews, profile details, programs and program posts that were
+  opened before can still be read.
+- A banner says that the data may be out of date. The reviews and program
+  posts update by themselves when the connection is back.
+- A review or program post that is written, edited or deleted offline is
+  kept on the phone and sent later. The app says that it is waiting.
+- Signing in, creating an account and resetting a password need internet.
+
+## 🐞 Known bugs
+
+- Offline, "Load starter programs" on the admin page shows no message until
+  the connection is back.
+- Offline, saving or deleting a review or program post takes about 10
+  seconds to show its message.
 
 ## 🗂 Project structure
 
@@ -118,7 +152,7 @@ lib/
     routes/               every route name in one place
   models/                 Course, Review, UserProfile
   data/                   fixed content: the starter courses, terms, majors, instructors
-  services/               Firebase sign-in, the shared course catalog and the review repository
+  services/               Firebase sign-in, the shared course catalog, the review repository and offline status
   features/
     auth/                 Welcome, Log in, Create account, Check your inbox, Forgot password
     profile_setup/        the four profile setup steps
@@ -126,7 +160,6 @@ lib/
     home/, community/, profile/, shell/   bottom bar tabs
     program/, exchange/   program posts, exchange map and posts
     admin/                admin page for removing reviews and posts
-    dev/                  widget gallery (development only)
 assets/
   fonts/                  Schibsted Grotesk (SIL Open Font License, see OFL.txt)
   images/                 Onigiri mascot (local images)
