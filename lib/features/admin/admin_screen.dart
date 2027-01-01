@@ -370,7 +370,11 @@ class _AdminReviewCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          Text(review.text, style: AppTextStyles.body),
+          // Written feedback is optional, so say when there is none.
+          if (review.text.trim().isEmpty)
+            Text('No written feedback.', style: AppTextStyles.helper)
+          else
+            Text(review.text, style: AppTextStyles.body),
           if (review.topics.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
             Wrap(
