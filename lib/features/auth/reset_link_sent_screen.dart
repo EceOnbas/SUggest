@@ -28,8 +28,12 @@ class ResetLinkSentScreen extends StatelessWidget {
 
   Future<void> _resend(BuildContext context) async {
     final localPart = email.replaceAll(SuEmail.domain, '');
-    await AuthScope.of(context).sendPasswordReset(localPart: localPart);
-    if (context.mounted) AppToast.show(context, 'Reset link sent.');
+    try {
+      await AuthScope.of(context).sendPasswordReset(localPart: localPart);
+      if (context.mounted) AppToast.show(context, 'Reset link sent.');
+    } on AuthException catch (e) {
+      if (context.mounted) AppToast.show(context, e.message, isError: true);
+    }
   }
 
   /// Goes back to Log in, which is under Forgot password in the stack.

@@ -7,6 +7,7 @@ import 'package:suggest/app.dart';
 import 'package:suggest/core/widgets/text_link.dart';
 import 'package:suggest/features/auth/check_inbox_screen.dart';
 import 'package:suggest/features/auth/login_screen.dart';
+import 'package:suggest/features/auth/reset_link_sent_screen.dart';
 import 'package:suggest/features/auth/sign_up_screen.dart';
 import 'package:suggest/features/auth/welcome_screen.dart';
 import 'package:suggest/features/home/catalog_repository.dart';
@@ -166,6 +167,29 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.text('new.student'), findsOneWidget);
       await tester.pump(const Duration(seconds: 10));
+    });
+
+    testWidgets('Resend link says so instead of failing silently', (
+      tester,
+    ) async {
+      await openLogin(tester);
+      await tap(tester, find.text('Forgot password?'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField).last, _name);
+      await tester.pump();
+      await tap(tester, find.text('Send reset link'));
+      await settle(tester);
+      expect(find.byType(ResetLinkSentScreen), findsOneWidget);
+
+      auth.offline = true;
+      await tester.pump(const Duration(seconds: 60));
+      await tap(tester, find.text('Resend link'));
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text(AuthError.network.message), findsOneWidget);
+      expect(find.text('Reset link sent.'), findsNothing);
+      await tester.pump(const Duration(seconds: 61));
+      await tester.pump(const Duration(seconds: 1));
     });
   });
 
