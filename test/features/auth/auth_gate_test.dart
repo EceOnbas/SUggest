@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:suggest/app.dart';
+import 'package:suggest/features/auth/auth_gate.dart';
 import 'package:suggest/features/auth/welcome_screen.dart';
 import 'package:suggest/services/auth_service.dart';
 import 'package:suggest/services/fake_auth_service.dart';
@@ -35,6 +36,22 @@ void main() {
     await tester.pump();
 
     expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+  });
+
+  testWidgets('a session that takes long says to check the internet', (
+    tester,
+  ) async {
+    final auth = _RestoringAuth();
+    await tester.pumpWidget(SUggestApp(auth: auth));
+    expect(find.text(AuthGate.slowMessage), findsNothing);
+
+    await tester.pump(const Duration(seconds: 8));
+    expect(find.text(AuthGate.slowMessage), findsOneWidget);
+
+    auth.finishRestoring();
+    await tester.pump();
+    expect(find.text(AuthGate.slowMessage), findsNothing);
     expect(find.byType(WelcomeScreen), findsOneWidget);
   });
 
