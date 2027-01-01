@@ -71,7 +71,10 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
-MyReview _review(String course) => MyReview(
+MyReview _review(
+  String course, {
+  String feedback = 'A fair course with a lot of homework.',
+}) => MyReview(
   id: '',
   courseCode: course,
   courseTitle: 'Some course',
@@ -79,7 +82,7 @@ MyReview _review(String course) => MyReview(
   instructor: 'Instructor A',
   ratings: {for (final t in ReviewTopic.values) t: 3},
   tags: const [ReviewTopic.workload],
-  feedback: 'A fair course with a lot of homework.',
+  feedback: feedback,
   posted: DateTime(2026, 1, 1),
 );
 
@@ -132,5 +135,20 @@ void main() {
     await _tap(tester, find.text('Load starter programs'));
     expect(_count('4 posts'), findsOneWidget);
     expect(find.text('Load starter programs'), findsNothing);
+  });
+
+  testWidgets('a review without text says there is no written feedback', (
+    tester,
+  ) async {
+    final reviews = FakeReviewRepository();
+    await reviews.saveReview(_review('CS 310'), uid: 'u1');
+    await reviews.saveReview(_review('CS 204', feedback: ''), uid: 'u2');
+    await _openAdmin(tester, reviews: reviews);
+
+    await _tap(tester, find.text('Reviews'));
+    expect(
+      find.text('No written feedback.', skipOffstage: false),
+      findsOneWidget,
+    );
   });
 }
