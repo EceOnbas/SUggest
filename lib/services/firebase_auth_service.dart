@@ -101,7 +101,9 @@ class FirebaseAuthService extends AuthService {
     _profile = null;
     if (user != null) {
       _userDocChanges = _userDoc(user.uid)
-          .snapshots()
+          // Also report when the server confirms what the phone had, so a
+          // missing document is known to be really missing.
+          .snapshots(includeMetadataChanges: true)
           .listen(_onUserDoc, onError: _onUserDocError);
     }
     _notify();
@@ -110,6 +112,12 @@ class FirebaseAuthService extends AuthService {
   /// Called with the current `users/{uid}` and again after every change,
   /// so a saved profile or a new handle shows on every screen at once.
   void _onUserDoc(DocumentSnapshot<Map<String, dynamic>> snapshot) {
+    if (!userDocIsKnown(
+      exists: snapshot.exists,
+      fromCache: snapshot.metadata.isFromCache,
+    )) {
+      return;
+    }
     final data = snapshot.data() ?? const <String, dynamic>{};
     final handle = data['handle'];
     _handle = handle is String && handle.isNotEmpty ? handle : null;
@@ -312,6 +320,16 @@ class FirebaseAuthService extends AuthService {
     super.dispose();
   }
 }
+
+/// Whether a `users/{uid}` snapshot really says what the student has.
+///
+/// Without a connection Firestore answers from the phone. If the document
+/// was never saved there, it looks missing even though the server has it.
+/// Believing that would open profile setup again, and "Skip for now"
+/// would then replace the real profile with an empty one. So "missing"
+/// only counts when the server says it.
+bool userDocIsKnown({required bool exists, required bool fromCache}) =>
+    exists || !fromCache;
 
 /// Turns a Firebase error code into an [AuthError] the screens know.
 ///
