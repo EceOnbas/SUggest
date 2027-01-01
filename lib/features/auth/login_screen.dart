@@ -56,6 +56,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    // A second tap, or the keyboard's Done, while the first is running.
+    if (_loading) return;
     FocusScope.of(context).unfocus();
     if (!_validate()) return;
     setState(() => _loading = true);

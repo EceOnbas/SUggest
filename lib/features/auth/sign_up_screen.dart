@@ -133,6 +133,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
       _passwordTouched && _password.text.isNotEmpty && !_passwordValid;
 
   Future<void> _submit() async {
+    // A second tap while the first is running.
+    if (_loading) return;
     FocusScope.of(context).unfocus();
     setState(() => _loading = true);
     try {

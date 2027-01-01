@@ -40,6 +40,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Future<void> _send() async {
+    // A second tap while the first is running.
+    if (_loading) return;
     FocusScope.of(context).unfocus();
     setState(() => _loading = true);
     try {
