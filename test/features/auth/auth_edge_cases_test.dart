@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:suggest/app.dart';
+import 'package:suggest/core/widgets/text_link.dart';
 import 'package:suggest/features/auth/check_inbox_screen.dart';
 import 'package:suggest/features/auth/login_screen.dart';
+import 'package:suggest/features/auth/sign_up_screen.dart';
 import 'package:suggest/features/auth/welcome_screen.dart';
 import 'package:suggest/features/home/catalog_repository.dart';
 import 'package:suggest/features/profile_setup/profile_intro_screen.dart';
@@ -97,6 +99,13 @@ void main() {
     await tester.ensureVisible(finder);
     await tester.pump();
     await tester.tap(finder);
+  }
+
+  /// The green link at the end of "New here? Create account".
+  Future<void> tapPromptLink(WidgetTester tester, String label) async {
+    await tester.ensureVisible(find.byType(PromptLink));
+    await tester.pump();
+    await tester.tapOnText(find.textRange.ofSubstring(label).last);
   }
 
   Future<void> openLogin(WidgetTester tester) async {
@@ -213,6 +222,36 @@ void main() {
         findsOneWidget,
       );
     });
+  });
+
+  testWidgets('leaving Log in while it is sending still opens the app', (
+    tester,
+  ) async {
+    await openLogin(tester);
+    auth.holdAnswers();
+    await tap(tester, find.widgetWithText(FilledButton, 'Log in'));
+    await tester.pump();
+    await tapPromptLink(tester, 'Create account');
+    await settle(tester);
+    auth.answer();
+    await settle(tester);
+    expect(find.byType(SignUpScreen), findsNothing);
+    expect(find.byType(ProfileIntroScreen), findsOneWidget);
+  });
+
+  testWidgets('leaving Create account while it is sending still opens the app', (
+    tester,
+  ) async {
+    await openFilledSignUp(tester);
+    auth.holdAnswers();
+    await tap(tester, find.widgetWithText(FilledButton, 'Create account'));
+    await tester.pump();
+    await tapPromptLink(tester, 'Log in');
+    await settle(tester);
+    auth.answer();
+    await settle(tester);
+    expect(find.byType(LoginScreen), findsNothing);
+    expect(find.byType(CheckInboxScreen), findsOneWidget);
   });
 
   testWidgets('Back after logging out never returns to the app', (

@@ -60,11 +60,14 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_loading) return;
     FocusScope.of(context).unfocus();
     if (!_validate()) return;
+    // Kept from before the wait: the student may have left this screen
+    // by the time the answer comes, and the app must still open.
+    final navigator = Navigator.of(context);
     setState(() => _loading = true);
     try {
       await AuthScope.of(context)
           .logIn(localPart: _email.text, password: _password.text);
-      if (mounted) await AppRoutes.restart(context);
+      if (navigator.mounted) await AppRoutes.restart(navigator.context);
     } on AuthException catch (e) {
       if (!mounted) return;
       if (e.error == AuthError.wrongCredentials) {

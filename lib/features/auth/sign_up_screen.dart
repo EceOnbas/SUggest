@@ -136,6 +136,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
     // A second tap while the first is running.
     if (_loading) return;
     FocusScope.of(context).unfocus();
+    // Kept from before the wait: the student may have left this screen
+    // by the time the answer comes, and the app must still open.
+    final navigator = Navigator.of(context);
     setState(() => _loading = true);
     try {
       await AuthScope.of(context).createAccount(
@@ -144,7 +147,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
         handle: _handle.text,
       );
       // The gate opens Check your inbox for the new, unverified account.
-      if (mounted) await AppRoutes.restart(context);
+      if (navigator.mounted) await AppRoutes.restart(navigator.context);
     } on AuthException catch (e) {
       if (!mounted) return;
       if (e.error == AuthError.emailInUse) {
