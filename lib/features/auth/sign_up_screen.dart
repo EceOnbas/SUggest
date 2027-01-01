@@ -234,6 +234,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       // way while typing.
                       inputFormatters: const [LowercaseInputFormatter()],
                       textInputAction: TextInputAction.next,
+                      // Without this, Next would stop at the dice button.
+                      onSubmitted: (_) => _passwordFocus.requestFocus(),
                       helperText:
                           'Shown on your reviews instead of your name. '
                           "Leave it empty and we'll make one up.",

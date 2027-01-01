@@ -248,6 +248,19 @@ void main() {
     });
   });
 
+  testWidgets("the keyboard's Next goes from Username to Password", (
+    tester,
+  ) async {
+    await openFilledSignUp(tester);
+    final fields = find.byType(EditableText);
+    await tester.showKeyboard(fields.at(1));
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pump();
+    EditableText field(int i) => tester.widget(fields.at(i));
+    expect(field(1).focusNode.hasFocus, isFalse);
+    expect(field(2).focusNode.hasFocus, isTrue);
+  });
+
   testWidgets('leaving Log in while it is sending still opens the app', (
     tester,
   ) async {
